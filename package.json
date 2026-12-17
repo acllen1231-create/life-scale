@@ -1,0 +1,10 @@
+{
+  "name": "life-scale-app",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "人生刻度 · LIFE SCALE — 全人群通用三阶个人操作系统标定工具（精密标定仪设计系统）",
+  "scripts": {
+    "test": "node --test tests/engine.test.mjs",
+    "build": "node build.mjs"
+  }
+}
