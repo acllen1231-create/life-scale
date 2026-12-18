@@ -178,3 +178,23 @@ summary::marker { color: var(--blue); }
   .footnote, .question-card .meta { font-size: 12px; }
   .digit-display { letter-spacing: 3px; }
 }
+
+/* Netlify 发布后才插入的浮动徽标占用底部约 70px。
+   仅在徽标可能与内容重叠时为其留白，保留徽标本身的可见性与操作。 */
+@media (max-width: 960px) {
+  body:has(iframe#nl-badge-frame) {
+    --host-space: max(72px, env(safe-area-inset-bottom));
+  }
+  body:has(iframe#nl-badge-frame) .tabbar {
+    padding-bottom: var(--host-space);
+  }
+  body:has(iframe#nl-badge-frame) .main-body {
+    padding-bottom: calc(84px + var(--host-space));
+  }
+  body:has(iframe#nl-badge-frame) .main-body.solo {
+    padding-bottom: calc(12px + var(--host-space));
+  }
+  body:has(iframe#nl-badge-frame) .toast {
+    bottom: calc(74px + var(--host-space));
+  }
+}
