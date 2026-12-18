@@ -221,7 +221,7 @@ function storyChoices(index,picks) {
     ${step?'<button class="link-btn" data-story="back">上一步</button>':'<button class="link-btn" data-action="preview-demo">先看示例报告</button>'}
     <button class="link-btn" data-tab="test">全部故事和 13 关自测 ›</button>
   </div>
-  ${step?'<button class="link-btn" data-story="skip">都不像我，跳过这一集</button>':'<p class="footnote">在故事里认识自己 · 不计人格分 · 进度仅存本机</p>'}`;
+  ${step?'<button class="link-btn" data-story="skip">都不像我，跳过这一集</button>':'<p class="footnote">先玩 1 分钟故事热身，再解锁 13 关性格天赋自测与个人说明书（进度仅存本机）</p>'}`;
 }
 
 function summaryCard(index,record) {
@@ -338,11 +338,19 @@ async function handleStory(el) {
   }
 }
 const QUESTS=[
-  ['s1_quiz','做事习惯','12 题',4], ['gonogo','反应与刹车','24 次',1],
-  ['bf_N','情绪与压力','8 题',1], ['bf_E','社交与精力','8 题',3], ['bf_O','开放与好奇','8 题',4],
-  ['bf_A','相处与合作','8 题',3], ['bf_C','坚持与条理','8 题',5],
-  ['riasec','职业兴趣','24 题',2], ['vr18','两难取舍','18 题',0], ['theater','现实微剧场','8 幕',3],
-  ['stroop','颜色抗干扰','24 次',4], ['digit','顺背与倒背','约 2 分钟',5], ['crt','直觉练习','7 题',2],
+  ['s1_quiz','做事习惯快测','12 题 · 1.5 分钟',4,'看你靠什么来劲、适合快节奏还是慢打磨'],
+  ['gonogo','反应与刹车挑战','45 秒',1,'绿圆快点、红方忍住，客观测速度与冲动刹车'],
+  ['bf_N','情绪与抗压关','8 题 · 1 分钟',1,'测遇事稳不稳得住、面对高压的承压余量'],
+  ['bf_E','社交与精力关','8 题 · 1 分钟',3,'测靠人群充电还是独处充电、对新鲜感的需求'],
+  ['bf_O','开放与实操关','8 题 · 1 分钟',4,'测偏动手出实物还是爱钻抽象规律与尝新'],
+  ['bf_A','相处与分寸关','8 题 · 1 分钟',3,'测人际信任、协作顺和与自我锋芒的平衡'],
+  ['bf_C','坚持与条理关','8 题 · 1 分钟',5,'测抗枯燥耐力和行动前的规划习惯'],
+  ['riasec','职业与副业方向','24 题 · 2 分钟',2,'找出你最顺手的 3 类工作和副业兴趣方向'],
+  ['vr18','两难底线取舍','18 题 · 2 分钟',0,'15 组二选一取舍，排清最不能妥协的核心底线'],
+  ['theater','现实情境微剧场','8 幕 · 2 分钟',3,'职场、合作与家庭真实两难秒选，回看处事习惯'],
+  ['stroop','专注力抗干扰','45 秒',4,'忽略汉字字义只看颜色，测干扰下的专注切换'],
+  ['digit','顺背与倒背记忆','2 分钟',5,'自适应递增数字，测大脑同时记事与翻转容量'],
+  ['crt','7 道直觉陷阱题','2 分钟',2,'测遇事容易凭第一直觉拍板，还是习惯冷静复核'],
 ];
 function doneList(ev) {
   const s=ev.stage3;
@@ -351,21 +359,50 @@ function doneList(ev) {
 }
 function renderTestTab(ev) {
   const done=doneList(ev);
-  const chapters=['新手摸底','性格自评','方向与选择','脑力挑战'];
-  return `<div class="row-between"><h2>答应之后</h2><b class="eyebrow">生活小剧场 · ${Object.keys(state.stories).length}/3</b></div>
-    <p>一分钟，换个条件再选一次。</p>
+  const nextIdx=done.findIndex(v=>!v);
+  const nextQ=nextIdx>=0?QUESTS[nextIdx]:null;
+  const groups=[
+    { title:'第 1 章 · 新手摸底（测完出初判）', range:[0,2] },
+    { title:'第 2 章 · 性格拆解微关（5 关 × 1 分钟）', range:[2,7] },
+    { title:'第 3 章 · 方向、底线与微剧场', range:[7,10] },
+    { title:'第 4 章 · 脑力挑战（选做）', range:[10,13] },
+  ];
+  return `<div class="row-between"><h2>答应之后</h2><b class="eyebrow">生活小剧场 ${Object.keys(state.stories).length}/3</b></div>
+    <p>一分钟小故事，换个条件再选一次，先热热身。</p>
     ${STORIES.map((_,i)=>storyLink(i)).join('')}
-    <div class="row-between chapter"><h2>13 关自测</h2><b class="eyebrow">已完成 ${ev.completedQuests} / 13</b></div>
-    <progress max="13" value="${ev.completedQuests}"></progress>
-    <div class="quest-grid">${QUESTS.map(([id,name,time,img],i)=>{
-      const ch=[0,2,7,10].indexOf(i);
-      return `${ch>=0?`<b class="ch-title">0${ch+1}　${chapters[ch]}</b>`:''}
-        <button class="quest" data-start-runner="${id}">${picture(img)}<strong>${name}</strong>
-        <small>${i+1} / 13　${done[i]?'已完成 ✓':time}</small></button>`;
-    }).join('')}</div>
-    <details class="card"><summary>成就徽章　${ev.unlockedCount} / 10　Lv.${ev.level}</summary>
+
+    <div class="chapter quest-hub">
+      <div class="quest-hub-top">
+        <span class="lv-chip"><b>Lv.${ev.level}</b>${ev.levelTitle}</span>
+        <span class="eyebrow">已通关 ${ev.completedQuests} / 13 · 徽章 ${ev.unlockedCount}/10</span>
+      </div>
+      <progress max="13" value="${ev.completedQuests}"></progress>
+      ${nextQ ? `
+        <p style="margin:0 0 10px;font-size:15px;"><b>下一关推荐：</b>${nextIdx+1}. ${nextQ[1]}（${nextQ[2]}）— ${nextQ[4]}</p>
+        ${primary(`data-start-runner="${nextQ[0]}"`, `继续第 ${nextIdx+1} 关：${nextQ[1]}`)}
+      ` : `
+        <p style="margin:0 0 10px;font-size:15px;">全部 13 关已通关！随时去报告页查看避坑清单和 AI 规划包。</p>
+        ${primary('data-tab="report"', '查看我的完整报告')}
+      `}
+    </div>
+
+    ${groups.map((g)=>{
+      const items=QUESTS.slice(g.range[0], g.range[1]);
+      const gDone=done.slice(g.range[0], g.range[1]).filter(Boolean).length;
+      return `<div class="ch-head"><span>${g.title}</span><small>${gDone}/${items.length}</small></div>
+        <div class="quest-rows">${items.map(([id,name,time,,desc],offset)=>{
+          const idx=g.range[0]+offset;
+          const isDone=done[idx];
+          return `<button class="quest-row ${isDone?'done':''}" data-start-runner="${id}">
+            <div><strong>${idx+1}. ${name}</strong><small>${desc}</small></div>
+            <span class="quest-pill">${isDone?'已完成 ✓':time}</span>
+          </button>`;
+        }).join('')}</div>`;
+    }).join('')}
+
+    <details class="card"><summary>成就徽章墙（${ev.unlockedCount} / 10）</summary>
       ${ev.achievements.map(a=>`<div class="statline">${renderBadgeSvg(a.id,a.unlocked)} ${a.name}<small>${a.unlocked?'已点亮':a.desc}</small></div>`).join('')}</details>
-    <p class="footnote">可自由选关 · 可跳过颜色挑战 · AI 辅助插画</p>`;
+    <p class="footnote">可自由选关，进度仅存本机，随时可停。</p>`;
 }
 
 function renderMirrorTab(ev) {
@@ -479,11 +516,19 @@ function renderReportTab(ev) {
       <button class="link-btn" data-action="preview-demo">先看看示例</button>`:
       ''}
     </div>
-    ${ev.primaryArchetype?`<article class="card"><b class="eyebrow">趣味昵称 · 只供参考</b>
+    ${ev.primaryArchetype?`<article class="card"><b class="eyebrow">综合画像 · 仅供参考</b>
       <h2>${ev.primaryArchetype.name}</h2>
-      <details><summary>这个昵称怎么算出来的？</summary>
-      <p>六个昵称各自把三项刻度按比例相加，四舍五入。只有最高分超过 50 且没有并列时才显示。权重由本站设定，没有经过心理测量验证。</p>
+      <p style="margin-top:4px;">${ev.primaryArchetype.tagline}。</p>
+      <div class="fit-box"><strong>最顺手的工作 / 副业筛选标准</strong><p>${ev.primaryArchetype.fitCriteria}</p></div>
+      <details style="margin-top:12px;"><summary>这个画像怎么算出来的？</summary>
+      <p>六个类型各自把三项刻度按比例相加，四舍五入。只有最高分超过 50 且没有并列时才显示。权重由本站设定，供自我对照参考。</p>
       ${ev.rankedArchetypes.map(a=>`<p><b>${a.name} · ${a.fitScore}</b><br>${a.parts.map(([name,n,w])=>name+' '+n+' × '+w+'%').join(' + ')}</p>`).join('')}</details></article>`:''}
+    ${(ev.poisons.length||ev.guards.length)?`<article class="insight-card">
+      <b class="eyebrow">基于自评的避坑与实操清单（请结合经历核对）</b>
+      <h2>怎么避开内耗、用好自己？</h2>
+      ${ev.poisons.map(p=>`<div class="poison-box"><strong>可能消耗你的模式：${p.title}</strong><p>${p.reason}</p></div>`).join('')}
+      ${ev.guards.map(g=>`<div class="guard-box"><strong>可试的防弃坑做法：${g.title}</strong><p>${g.action}</p></div>`).join('')}
+    </article>`:''}
     ${records.length?`<h2 class="chapter">答应之后 · 我的选择</h2>${records.map(i=>storyLink(i)).join('')}
       ${records.map(i=>state.stories[i].line?`<div class="card"><b>第 ${i+1} 集 · 练过的话</b><blockquote>${escapeText(state.stories[i].line)}</blockquote>${checkIn(i)}</div>`:'').join('')}`:''}
     ${s.quizDone?`<article class="card"><b class="eyebrow">第 1 关 / 12 题</b><h2>你习惯怎么做事？</h2>
@@ -510,14 +555,22 @@ function renderReportTab(ev) {
       ${[['反应',s.gonogo,'gonogo'],['颜色',labs.stroop,'stroop'],['记忆',labs.digitSpan,'digit'],['直觉',labs.crt,'crt']].filter(([,v])=>v.done).map(([name,,key])=>`<p><b>${name}</b>　${lab[key]}</p>`).join('')}
       ${labs.crt.done?`<details><summary>逐题看解法</summary>${CRT_ITEMS.map(q=>`<p>${q.prompt}</p><b>你写了 ${escapeText(state.stage3.crt.answers[q.id])}</b><p>${q.explanation}</p>`).join('')}</details>`:''}
       <p>状态、设备和练习都会影响表现。短任务难以判断长期能力。参考${cite('认知任务重测研究','10.3758/s13428-017-0935-1')}。</p></article>`:''}
-    ${ev.completedQuests?`<div class="card"><h2>怎么理解这些数？</h2>
+    ${ev.completedQuests?`<div class="card"><h2>怎么理解这些分数？</h2>
       <p>五档自评按 1～5 分计算，反向题用 6 减去原分。均值减 1 后乘 25，得到 0～100 的刻度。75 分指均值为 4，不是人群排名。</p>
-      <details><summary>本周可以试什么？</summary><p>${action}</p>
-      <p>回头记下有没有开始。做法参考${cite('行动计划元分析','10.1080/10463283.2024.2334563')}，效果因人而异。</p></details>
-      <details><summary>导出自测摘要</summary><p>不含好友、故事和私人练习。复制到外部 AI 前，请先核对内容。</p>
-      <textarea readonly class="input-field" rows="6">${escapeText(buildAiCoachPack(state))}</textarea>
-      <button class="btn btn-blue btn-full" data-action="copy-ai">复制给 AI</button>
-      <button class="btn btn-full" data-action="download-ai">下载自测摘要</button></details></div>`:''}
+      <details><summary>本周可以试的一件小事</summary><p>${action}</p>
+      <p>回头记下有没有开始。做法参考${cite('行动计划元分析','10.1080/10463283.2024.2334563')}，效果因人而异。</p></details></div>
+      <div class="ai-dark-card">
+        <span class="eyebrow" style="color:#93B4F8;">免费进阶 · 零 API 费用</span>
+        <h2>把这份报告交给 AI 帮你出具体规划</h2>
+        <p>一键复制你的结构化自测摘要（已自动剔除好友名字与私人留言），贴给 DeepSeek / ChatGPT / 豆包，再补 2 句你现在的工作和现状，就能拿到量身定制的行动建议。</p>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0 8px;">
+          <button class="btn btn-blue" data-action="copy-ai">一键复制给 AI</button>
+          <button class="btn" style="background:transparent;color:#FFFFFF;border-color:#4B5B6E;" data-action="download-ai">下载 .md 文件</button>
+        </div>
+        <details><summary>预览即将复制的摘要内容</summary>
+          <textarea readonly class="input-field" rows="6">${escapeText(buildAiCoachPack(state))}</textarea>
+        </details>
+      </div>`:''}
     ${ev.stage3.mirrors.length?primary('data-tab="mirror"','查看好友观察'):''}
     ${!s.quizDone&&opened?primary('data-start-runner="s1_quiz"','做一次习惯快测'):''}
     <p class="footnote">仅供自我探索，不用于诊断、招聘或投资决策。</p>`;

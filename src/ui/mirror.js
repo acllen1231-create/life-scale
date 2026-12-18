@@ -29,7 +29,7 @@ function mirrorBody() {
       ${button('again','重新猜一次')}</div>`;
   }
   if (m.view === 'intro') return `${picture(3)}<div class="paper">
-    <b class="eyebrow">好友帮测 · 28 题 · 约 4 分钟</b>
+    <b class="eyebrow">好友帮测（28 题，约 4 分钟）</b>
     ${heading('在你眼里，','TA 是怎样的人？')}
     <p>回想你们平时相处的样子，选最像 TA 的那一项。</p>
     ${button('start','开始帮测',true)}
