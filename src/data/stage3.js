@@ -160,12 +160,13 @@ export function decodeMirrorReply(rawText = '') {
   if (!match) throw new Error('未识别到有效的 LS28 回传码');
   const cleanB64 = match[1].replace(/\s+/g, '');
   const data = JSON.parse(new TextDecoder().decode(base64ToBytes(cleanB64)));
-  if (!Array.isArray(data.a) || data.a.length !== MIRROR28_ITEMS.length) {
+  if (data.v !== 1 || !Array.isArray(data.a) || data.a.length !== MIRROR28_ITEMS.length) {
     throw new Error('回传码题数不匹配');
   }
   const answers = {};
   for (let i = 0; i < MIRROR28_ITEMS.length; i++) {
-    const v = Number(data.a[i]);
+    const v = data.a[i];
+    if (!Number.isInteger(v) || v<1 || v>5) throw Error('需要 28 个完整答案');
     if (v >= 1 && v <= 5) answers[MIRROR28_ITEMS[i].id] = v;
   }
   return {

@@ -60,9 +60,15 @@ export const STAGE1_ITEMS = RAW_S1.map(([axis, keyed, text], idx) => ({
 
 // Go / No-Go 移动端黄金 24 试次（18 Go + 6 No-Go，约 45 秒完成，丝滑不拖沓）
 export function buildGoNoGoTrials(seed = 20261215) {
-  const nogoIndices = new Set([3, 7, 11, 15, 19, 22]);
+
   const trials = [];
   let s = seed >>> 0;
+  // 每组四次中一次刹车，同一组内位置随种子改变。
+  const nogoIndices = new Set();
+  for (let i=0; i<6; i++) {
+    s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+    nogoIndices.add(i*4 + (s >>> 30));
+  }
   for (let i = 0; i < 24; i++) {
     s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
     const isiMs = 580 + (s % 420);

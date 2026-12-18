@@ -1,5 +1,5 @@
-// Stage 2：3 颗 5 分钟核心胶囊（人格 40 题 + 职业天赋 RIASEC-24 + 价值锚与风险博弈 18 题）
-// 100% 全人群通用标准化题库，严格正反向计分与强制两两取舍防虚高
+// Stage 2：3 颗 5 分钟核心胶囊（人格 40 题 + 职业兴趣 RIASEC-24 + 价值锚与风险博弈 18 题）
+// 100% 全人群通用自编题库，严格正反向计分与强制两两取舍防虚高
 
 // ===== 胶囊 A：核心人格精测（40 题 = 大五 5 维 × 8 题，覆盖 10 项关键特质信号） =====
 export const BIGFIVE_DOMAINS = {
@@ -75,14 +75,14 @@ export const BF40_ITEMS = RAW_BF40.map(([domain, sub, keyed, text], idx) => ({
   text,
 }));
 
-// ===== 胶囊 B：职业天赋六维 RIASEC-24（6 维 × 4 题，全人群适用） =====
+// ===== 胶囊 B：职业兴趣六维 RIASEC-24（6 维 × 4 题，全人群适用） =====
 export const RIASEC_TYPES = {
-  R: { code: 'R', name: '实用实操 R', desc: '偏好实体成品、设备装备、硬件部署、户外实践与亲手搞定具体问题。' },
+  R: { code: 'R', name: '动手实践 R', desc: '偏好实体成品、设备装备、硬件部署、户外实践与亲手搞定具体问题。' },
   I: { code: 'I', name: '研究分析 I', desc: '偏好拆解底层规律、数据分析、编程算法、学术钻研与独立深度思考。' },
   A: { code: 'A', name: '审美创意 A', desc: '偏好视觉影像、文字内容、产品美学、原创表达与非标准化自由创作。' },
-  S: { code: 'S', name: '社会赋能 S', desc: '偏好深度沟通、教学引导、咨询陪伴、社群连接与帮助他人成长。' },
-  E: { code: 'E', name: '商业操盘 E', desc: '偏好资源整合、市场博弈、说服成交、带领团队与打造商业回报。' },
-  C: { code: 'C', name: '秩序精管 C', desc: '偏好清晰规则、流程标准化、精细核对、财务运营与稳健系统管理。' },
+  S: { code: 'S', name: '帮助他人 S', desc: '偏好深度沟通、教学引导、咨询陪伴、社群连接与帮助他人成长。' },
+  E: { code: 'E', name: '组织说服 E', desc: '偏好资源整合、市场博弈、说服成交、带领团队与打造商业回报。' },
+  C: { code: 'C', name: '整理核对 C', desc: '偏好清晰规则、流程标准化、精细核对、财务运营与稳健系统管理。' },
 };
 
 export const RIASEC_HEXAGON = ['R', 'I', 'A', 'S', 'E', 'C'];
@@ -218,3 +218,11 @@ export const ECON_GAME_ITEMS = [
 ];
 
 export const VR18_ITEMS = [...VALUE_PAIR_ITEMS, ...ECON_GAME_ITEMS];
+
+// 6 个方向各出现 5 次，轮换首项位置，每个方向有 2～3 次在前。仍按原 code 存档。
+export function pairOptions(item) {
+  const options=[item.optionA,item.optionB];
+  const [a,b]=options.map(o=>VALUE_CODES.indexOf(o.code));
+  const distance=(b-a+VALUE_CODES.length)%VALUE_CODES.length;
+  return distance<3 || (distance===3 && a<b) ? options : options.reverse();
+}

@@ -1,26 +1,45 @@
 # 人生刻度 · LIFE SCALE
 
-全人群通用的游戏化个人自测与《个人使用说明书》Web 应用（纯前端零后端、本地 `localStorage` 存储、13 个微关卡 + 10 枚成就徽章 + 360° 好友盲测）。
+[正式站](https://life.ranbox.top) · [好友帮测](https://life.ranbox.top/mirror.html) · [猜一题示例](https://life.ranbox.top/mirror.html#guess-0)
 
-- **线上正式地址**：https://life.ranbox.top
-- **好友 360° 帮测页**：https://life.ranbox.top/mirror.html
+把日常生活里难选的一刻，先在这里过一遍。纯静态中文应用，面向成年人的自我探索。没有账号、收款、答案上传或行为追踪服务。
 
-## 目录结构（多 AI 协作统一改这里）
-- `src/data/stage1.js` — 第 1 章：12 题做事习惯快测 + Go/No-Go 反应刹车试次生成
-- `src/data/stage2.js` — 第 2/3 章：40 题性格底色 + 24 题职业天赋 + 18 题价值两难与风险博弈
-- `src/data/stage3.js` — 第 4 章：Stroop 抗干扰 + 顺倒序数字记忆 + CRT-7 + 28 题 360° 盲测编解码（`LS28:`）
-- `src/data/theater.js` — 第 10 关：8 幕现实情境微剧场（高情商与处事段位）
-- `src/engine/diagnosis.js` — 全人群计分、6 大原型动态匹配、避坑与实操外挂、10 枚成就徽章与 AI 规划包生成
-- `src/ui/styles.css` — 视觉样式（冷银白 `#E4E8EE` / `#FFFFFF` + 炭黑 `#11161C` + 信号蓝 `#0047DF`）
-- `src/ui/app.js` — 引导首屏、3 标签导航（闯关 / 我的报告 / 好友帮测）与全关卡交互逻辑
-- `tests/engine.test.mjs` — Node 原生单元测试
-- `build.mjs` — 打包输出离线单文件 `dist/` 与线上部署包 `web-dist/`（`index.html` + `mirror.html`）
-- `netlify.toml` — Netlify 自动构建配置（每次推送到 `main` 自动执行 `npm test && npm run build` 并发布 `web-dist/`）
+## 使用路径
 
-## 本地开发与校验（给 Antigravity / ChatGPT Codex / WorkBuddy）
+- 首次进入可以直接选。三集《答应之后》分别讨论时间成本、人情期待和开口求助。选完会看到两次决定和中间的回应，可以练习对话、编辑一句话、回来看实际效果。故事不参与人格计分。
+- 从「闯关」自由进入四章 13 关。完成度、等级和 10 枚徽章只代表探索进度。计时任务切到后台会中断，可重来。
+- 「我的报告」区分自评、当次挑战和故事选择，可展开查看原题、计算方法、研究链接和限制。示例报告只在内存展示。AI 自测摘要由用户手动复制或下载，排除故事、私人练习及好友反馈。
+- 「好友帮测」支持猜一题和 28 题观察。猜题链接只带集数，双方自行在聊天里揭晓。深度帮测页关闭后不保留作答，LS28 回传码包含逐题答案和选填文字，Base64 编码没有加密，请私发。
+
+主站继续使用浏览器 localStorage 的 `life_scale_v1_state` 键。可读取原版无版本号的有效存档，新备份标为版本 2。清理浏览器数据、切换设备或更换浏览器可能导致进度不可见。请先在「存档」中备份，JSON 包含好友反馈及私人回答，恢复会替换本机记录。
+
+## 结果如何解释
+
+- 五档自评反向题按 6 减原分计算，统一方向后按（均值 − 1）× 25 换算。刻度没有人群排名含义。每种价值参与五次比较，保留并列。活动兴趣不直接代表能力。
+- 完成全部性格、职业兴趣和取舍题后，才比较六个趣味昵称。只有最高值超过 50 且无并列时才展示。昵称、权重及练习均属产品设计。旧引擎的情商段位和避坑字段保留供兼容，页面和 AI 摘要不使用。
+- Go/No-Go 只统计当次表现，反应时间取有效命中中位数。Stroop 仅比较两组正确作答的用时。没有有效反应时不推断能力。不同设备、练习次数和疲劳会影响结果。
+- 自编中文题库及规则尚未完成独立信效度验证，不用于诊断、招聘或投资决策。参考研究说明设计依据与解释边界，不能为本站给出准确率。
+
+相关资料包括 [中文大五研究](https://doi.org/10.1177/10731911211008245)、[O*NET 职业兴趣手册](https://www.onetcenter.org/dl_files/IP_Manual.pdf)、[情境判断研究](https://doi.org/10.1111/j.1744-6570.2007.00065.x)、[风险偏好测量](https://doi.org/10.1126/sciadv.1701381)、[认知任务重测研究](https://doi.org/10.3758/s13428-017-0935-1)、[自评与他评](https://doi.org/10.1037/a0017908)和[行动计划元分析](https://doi.org/10.1080/10463283.2024.2334563)。
+
+## 维护与发布
+
+| 文件 | 用途 |
+| --- | --- |
+| `src/data/stories.js` | 三集故事、条件变化和排练。已有集数与选项顺序用于读档及好友邀请 |
+| `src/data/stage1.js`、`stage2.js`、`stage3.js`、`theater.js` | 题库、试次生成、好友回传码 |
+| `src/engine/diagnosis.js`、`storage.js` | 计分、AI 摘要、存档校验和旧版兼容 |
+| `src/index.html`、`src/mirror.html`、`src/ui/` | 主站、好友页及共用组件与样式 |
+| `src/assets/episodes.webp` | 2 列 3 行 AI 辅助插画，构建时内嵌 |
+| `tests/engine.test.mjs` | Node 原生测试 |
+| `build.mjs`、`netlify.toml` | 生成两套独立 HTML 并配置 Netlify 部署 |
+
+使用现代 Node.js，无需安装项目依赖。提交前阅读本文件和相关源码，执行以下检查。
+
 ```bash
-npm test       # 必须全过
-npm run build  # 生成 dist/（离线版）与 web-dist/（线上版）
+npm test
+npm run build
+git diff --check
 ```
 
-> 约定：所有功能或文案修改均在 `src/` 下完成，通过 `npm test` 后提交合并到 `main` 分支，Netlify 会在 15～30 秒内自动同步上线到 `https://life.ranbox.top`。
+构建时按顺序合并模块并检查两份脚本的语法。新增模块时同步维护 `build.mjs` 的文件列表。检查 390px 首屏、断点续答、示例退出、好友回传与报告，兼顾 320px 小屏和桌面。离线使用时请将 `dist/` 下两份 HTML 放在同一目录。不要提交 `dist/` 或 `web-dist/`。推送到 main 将触发 Netlify 执行 `npm test && npm run build` 并发布 `web-dist/`。

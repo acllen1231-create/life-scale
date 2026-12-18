@@ -100,6 +100,109 @@ test('Gamified 13-quest precision 0% -> 100%, 10 achievements, theater scoring, 
 
   const md = buildAiCoachPack({ stage1Answers: s1, gonogo: gng, theaterAnswers: thHigh });
   assert.ok(md.includes('个人操作系统实测档案'));
-  assert.ok(md.includes('人间清醒破局家'));
+  assert.ok(!md.includes('人间清醒破局家'));
+  assert.ok(md.includes('情境选择（自述，不代表情商）'));
+  assert.ok(md.includes(THEATER_SCENES[0].options.find(o=>o.key==='A').text));
   assert.ok(md.includes('我的现实背景补充'));
+});
+
+import { STORIES, storyRound, validStory } from '../src/data/stories.js';
+import { VALUE_CODES, pairOptions } from '../src/data/stage2.js';
+import { buildStroopTrials, CRT_ITEMS } from '../src/data/stage3.js';
+import { createEmptyState, restoreState } from '../src/engine/storage.js';
+
+const fill = (items,value) => Object.fromEntries(items.map(q=>[q.id,value]));
+
+test('All 81 story paths and rehearsal replies are defined, restorable and score-neutral',()=>{
+  assert.equal(STORIES.length,3);
+  for(const [id,s] of STORIES.entries()){
+    assert.deepEqual(storyRound(id,[]),[s.title,s.setup,s.choices]);
+    for(const [i,text] of s.responses.entries()){
+      assert.ok(text && s.follow[i] && s.close[i].length===2 && s.close[i].every(Boolean));
+    }
+    for(let a=0;a<3;a++)for(let b=0;b<3;b++)for(let c=0;c<3;c++){
+      assert.ok(storyRound(id,[a])[2][b]);
+      assert.equal(storyRound(id,[a,b])[2][c],s.choices[c]);
+      const state=createEmptyState();
+      state.stories[id]={picks:[a,b,c],line:'练习文本',check:0};
+      assert.deepEqual(restoreState(state),state);
+      assert.deepEqual(evaluateAll(state),evaluateAll({}));
+    }
+  }
+  assert.equal(validStory(-1,[0]),false);
+  assert.equal(validStory(1,[2,'3']),false);
+});
+
+test('Old unversioned progress survives. Broken or unknown records fail before replacement',()=>{
+  const legacy={stage1Answers:{s1_1:4},stage3:{mirrors:[]}};
+  const restored=restoreState(legacy);
+  assert.equal(restored.stage1Answers.s1_1,4);
+  assert.deepEqual(restored.stories,{});
+  restored.draft={index:1,picks:[1,0]};
+  assert.deepEqual(restoreState(restored),restored);
+  for(const bad of [{version:99},{stage1Answers:{s1_1:0}},{stage1Answers:{s1_1:4.5}},
+    {vrAnswers:{vr_1:'A'}},{theaterAnswers:{th_1:'<img>'}},{draft:{index:3,picks:[]}},
+    {stories:{0:{picks:[0]}}},{gonogo:{trials:[]}},{stage3:{mirrors:[{answers:{}}]}}]){
+    assert.throws(()=>restoreState({...legacy,...bad}));
+  }
+});
+
+test('Missing and invalid ratings do not count. A real zero survives reverse scoring and weighted rules',()=>{
+  const incomplete=fill(STAGE1_ITEMS,4);
+  incomplete.s1_5=0;
+  assert.equal(evaluateAll({stage1Answers:incomplete}).stage1.quizDone,false);
+  assert.equal(evaluateAll({}).primaryArchetype,null);
+  const bf40Answers=Object.fromEntries(BF40_ITEMS.map(q=>[q.id,q.keyed===1?1:5]));
+  const ev=evaluateAll({bf40Answers,riasecAnswers:fill(RIASEC24_ITEMS,1)});
+  assert.equal(ev.bigfive.completedDomainsCount,5);
+  assert.equal(ev.bigfive.domains.E.pct,0);
+  assert.equal(ev.rankedArchetypes.find(a=>a.code==='CONNECTOR').fitScore,0);
+  assert.equal(ev.primaryArchetype,null);
+  assert.equal(ev.completedQuests,6);
+});
+
+test('No arbitrary top three for ties or low interest, and every value gets 2 or 3 first positions',()=>{
+  for(const n of [1,3,5]){
+    assert.equal(evaluateAll({riasecAnswers:fill(RIASEC24_ITEMS,n)}).riasec.topCode,'');
+  }
+  const ri=Object.fromEntries(RIASEC24_ITEMS.map(q=>[q.id,['A','I'].includes(q.type)?5:3]));
+  assert.equal(evaluateAll({riasecAnswers:ri}).riasec.topCode,'IA');
+  for(const code of VALUE_CODES){
+    assert.ok([2,3].includes(VALUE_PAIR_ITEMS.filter(q=>pairOptions(q)[0].code===code).length));
+  }
+  for(const q of VALUE_PAIR_ITEMS)assert.deepEqual(pairOptions(q).map(o=>o.code).sort(),[...q.pair].sort());
+});
+
+test('Reaction tasks distinguish a missed trial, no valid responses, and a faster conflict group',()=>{
+  const trials=buildGoNoGoTrials(1).map(t=>({...t,responded:false,rtMs:0}));
+  assert.equal(trials.filter(t=>t.type==='nogo').length,6);
+  assert.notDeepEqual(trials.map(t=>t.type),buildGoNoGoTrials(8053).map(t=>t.type));
+  const score=()=>evaluateAll({gonogo:{trials}}).stage1.gonogo;
+  assert.equal(score().valid,false);
+  assert.equal(score().medianRtMs,null);
+  trials.filter(t=>t.type==='go').slice(0,4).forEach((t,i)=>Object.assign(t,{responded:true,rtMs:[380,210,250,920][i]}));
+  assert.equal(score().medianRtMs,315);
+  trials.pop();
+  assert.equal(score().done,false);
+  const stroop={trials:buildStroopTrials().map(t=>({...t,correct:true,rtMs:t.congruent?700:650}))};
+  const timed=()=>evaluateAll({stage3:{stroop}}).stage3.stroop;
+  assert.equal(timed().interferenceMs,-50);
+  stroop.trials.forEach(t=>{t.correct=t.congruent;});
+  assert.equal(timed().valid,false);
+  assert.equal(timed().interferenceMs,null);
+  const answers=fill(CRT_ITEMS,'');
+  assert.equal(evaluateAll({stage3:{crt:{answers}}}).stage3.crt.done,false);
+});
+
+test('LS28 requires 28 whole ratings. Private notes, names and rehearsal lines stay out of AI export',()=>{
+  const answers=fill(MIRROR28_ITEMS,4);
+  for(const n of [0,6,2.5,undefined]){
+    assert.throws(()=>decodeMirrorReply(encodeMirrorReply('友','友',{...answers,m_9:n})));
+  }
+  const entry=decodeMirrorReply(encodeMirrorReply('私人名字','同学',answers,'不要分享'));
+  const state=createEmptyState();
+  state.stage3.mirrors=[entry];
+  state.stories[1]={picks:[0,2,1],line:'私人练习',check:2};
+  assert.equal(evaluateAll(state).stage3.mirrors[0].rows.every(r=>r.selfPct===null),true);
+  assert.equal(buildAiCoachPack(state),buildAiCoachPack({}));
 });
