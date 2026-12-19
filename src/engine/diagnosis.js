@@ -225,7 +225,8 @@ export function scoreRiasec24(answers = {}) {
   const topCode = answeredCount!==RIASEC24_ITEMS.length || leaders.length===6 || ranked[0].pct<=50 ? '' : leaders.map(t=>t.code).join('');
   const differentiation = ranked.length ? ranked[0].pct - ranked[ranked.length - 1].pct : 0;
 
-  const consistency = answeredCount!==RIASEC24_ITEMS.length ? '完成 24 题后再比较。' : ranked[0].pct<=50 ? '这次没有特别感兴趣的方向。' :
+  const consistency = answeredCount!==RIASEC24_ITEMS.length ? '完成 24 题后再比较。' :
+    ranked[0].pct<=50 ? '目前看不出特别感兴趣的方向。最近的精力和接触机会也可能影响回答。' :
     leaders.length===6 ? '六类活动同分，可以从一次小尝试开始。' :
     '这次更感兴趣的是' + leaders.map(t=>t.name.split(' ')[0]).join('、') + '。';
 
@@ -352,7 +353,7 @@ export function scoreStage3(stage3 = {}, stage2Scores = null) {
 
   // 360° 好友/伴侣镜像列表
   const rawMirrors = (Array.isArray(stage3.mirrors) ? stage3.mirrors : []).filter(entry=>
-    MIRROR28_ITEMS.every(q=>[1,2,3,4,5].includes(entry?.answers?.[q.id])));
+    MIRROR28_ITEMS.every(q=>[1,2,3,4,5].includes(entry?.answers?.[q.id]) || (entry?.mirrorVersion===2 && entry.answers?.[q.id]===null)));
   const selfRefs = {};
   if (stage2Scores?.bigfive?.complete) {
     const bf = stage2Scores.bigfive;
@@ -375,13 +376,14 @@ export function scoreStage3(stage3 = {}, stage2Scores = null) {
     }
     const rows = MIRROR_AXES.map((ax) => {
       const vals = buckets[ax.code];
-      const otherPct = vals.length ? pctLikert(meanOf(vals)) : 0;
-      const selfPct = selfRefs[ax.code] != null ? selfRefs[ax.code] : null;
+      // 题组完整时才展示刻度，部分观察保留原题。
+      const otherPct = vals.length===4 ? pctLikert(meanOf(vals)) : null;
+      const selfPct = otherPct!=null && selfRefs[ax.code] != null ? selfRefs[ax.code] : null;
       const delta = selfPct != null ? otherPct - selfPct : null;
       const status = selfPct == null ? '仅展示观察' : '题目不同，仅供讨论';
-      return { code: ax.code, name: ax.name, selfPct, otherPct, delta, status };
+      return { code: ax.code, name: ax.name, observed:vals.length, selfPct, otherPct, delta, status };
     });
-    return { ...entry, rows };
+    return { ...entry, observed:Object.values(entry.answers).filter(v=>v!==null).length, rows };
   });
 
   const labDoneCount = [stroop.done, digitSpan.done, crt.done, mirrors.length > 0].filter(Boolean).length;
@@ -393,50 +395,38 @@ const ARCHETYPE_CATALOG = [
   {
     code: 'EXPLORER',
     name: '爱折腾的实干派',
-    shortName: '实干探索',
-    tagline: '上手新东西快、爱动手出实物，最适合从零破局和短周期快验证',
+    interest: 'R',
     components: (r,bf,vr) => [['动手实践',r.R,40], ['新鲜刺激',bf.subs.E_STIM,35], ['自主自由',vr.AUT,25]],
-    fitCriteria: '一两周就能做出看得见的成品；经常能接触新东西、不用天天机械重复；最好能直接面对真实用户拿反馈。',
   },
   {
     code: 'ARCHITECT',
     name: '爱钻研的思考派',
-    shortName: '深度钻研',
-    tagline: '脑子清、爱刨根问底，最擅长啃下有门槛的复杂难题',
+    interest: 'I',
     components: (r,bf,vr) => [['研究分析',r.I,45], ['深入思考',bf.subs.O_INT,35], ['创造心流',vr.FLW,20]],
-    fitCriteria: '有安静独立思考的时间；靠专业深度和解决难题赚钱，不用天天应付无效社交；越往后越吃香的硬技能领域。',
   },
   {
     code: 'STEWARD',
     name: '稳扎稳打的守护派',
-    shortName: '稳健积累',
-    tagline: '有条理、重靠谱、懂避险，最擅长把一件事做成长期复利',
+    interest: 'C',
     components: (r,bf,vr) => [['整理核对',r.C,35], ['尽责自律',bf.domains.C.pct,40], ['确定安稳',vr.SEC,25]],
-    fitCriteria: '规则清楚、风险可控、能一步步优化；适合靠稳健运营、精细管理或长期口碑慢慢滚雪球的事。',
   },
   {
     code: 'CONNECTOR',
     name: '喜欢交流的连接派',
-    shortName: '人际连接',
-    tagline: '好相处、懂察言观色，最擅长通过信任关系帮人或带人',
+    interest: 'S',
     components: (r,bf,vr) => [['帮助他人',r.S,45], ['社交互动',bf.subs.E_SOC,30], ['宜人协作',bf.domains.A.pct,25]],
-    fitCriteria: '高频和活人打交道（咨询、教学、带社群、资源撮合或高信任服务）；能直接看到自己帮到了别人。',
   },
   {
     code: 'CREATOR',
     name: '喜欢表达的创作派',
-    shortName: '创意表达',
-    tagline: '想法活、讲究美感，最擅长用内容、视觉或好点子做出辨识度',
+    interest: 'A',
     components: (r,bf,vr) => [['审美创意',r.A,45], ['开放尝新',bf.subs.O_NEW,30], ['创造心流',vr.FLW,25]],
-    fitCriteria: '自由度高、不按死板模板考核；适合做个人内容、视觉设计、自媒体或有独特风格的创意产品。',
   },
   {
     code: 'BUILDER',
     name: '愿意带头的行动派',
-    shortName: '商业操盘',
-    tagline: '目标感强、嗅觉灵敏，最擅长整合资源、谈合作和拿结果变现',
+    interest: 'E',
     components: (r,bf,vr) => [['组织说服',r.E,45], ['财务回报',vr.WLT,30], ['社会成就',vr.ACH,25]],
-    fitCriteria: '回报直接和结果挂钩、有放大空间；手里有拍板权，适合做商业变现、项目牵头或谈业务成交。',
   },
 ];
 
@@ -474,7 +464,7 @@ export function evaluateAll(state = {}) {
     { id: 'focus_zen', name: '专注体验官', desc: '通关专注挑战', unlocked: s3.stroop.done, code: '07' },
     { id: 'memory_ram', name: '记忆探索者', desc: '通关记忆挑战', unlocked: s3.digitSpan.done, code: '08' },
     { id: 'anti_trap', name: '反直觉猎手', desc: '通关直觉陷阱', unlocked: s3.crt.done, code: '09' },
-    { id: 'mirror_sync', name: '双向印证', desc: '邀 1 位好友测', unlocked: s3.mirrors.length > 0, code: '10' },
+    { id: 'mirror_sync', name: '听见好友', desc: '邀 1 位好友测', unlocked: s3.mirrors.length > 0, code: '10' },
   ];
 
   const unlockedCount = achievements.filter((a) => a.unlocked).length;
@@ -497,8 +487,8 @@ export function evaluateAll(state = {}) {
   const xp = precision * 10 + unlockedCount * 20;
   let level = 1;
   let levelTitle = '见习观察员';
-  if (precision >= 90) { level = 5; levelTitle = '满配掌舵人'; }
-  else if (precision >= 65) { level = 4; levelTitle = '清醒决策家'; }
+  if (precision >= 90) { level = 5; levelTitle = '探索常客'; }
+  else if (precision >= 65) { level = 4; levelTitle = '生活记录者'; }
   else if (precision >= 40) { level = 3; levelTitle = '认知拆解师'; }
   else if (precision >= 12) { level = 2; levelTitle = '自我探索者'; }
 
@@ -512,75 +502,13 @@ export function evaluateAll(state = {}) {
     return {...arch,parts,fitScore};
   }).sort((a,b)=>b.fitScore-a.fitScore);
 
-  const matched = bf.complete && ri.complete && vr.complete && rankedArchetypes[0].fitScore>50 && rankedArchetypes[0].fitScore > rankedArchetypes[1].fitScore;
-  const primaryArchetype = matched ? rankedArchetypes[0] : null;
-  const secondaryArchetype = matched ? rankedArchetypes[1] : null;
-
-  // 动态交叉规则：根据真实数据生成「必躲冲突（毒药）」与「专属防卡顿外挂」（100% 随不同人变化！）
-  const poisons = [];
-  const guards = [];
-
-  const stim = bf.complete ? (bf.subs.E_STIM ?? 50) : s1.axes.DRIVE.pct;
-  const grit = bf.complete ? (bf.subs.C_GRIT ?? 50) : (100 - s1.axes.PACE.pct);
-  const press = bf.complete ? (bf.subs.N_PRESS ?? 50) : (100 - s1.axes.STRESS_GUARD.pct);
-  const plan = bf.complete ? (bf.subs.C_PLAN ?? 50) : 50;
-  const soc = bf.complete ? (bf.subs.E_SOC ?? 50) : s1.axes.SOCIAL_FUEL.pct;
-
-  if ((bf.complete || s1.quizDone) && stim >= 60 && grit <= 45) {
-    poisons.push({
-      title: '长时间闷头死磕、看不到反馈的事',
-      reason: `你对新鲜感需求高(${stim}分)，但忍耐枯燥的能力偏弱(${grit}分)。如果一件事干满一个月都没动静、没人理，你很容易中途弃坑。`,
-    });
-    guards.push({
-      title: '别定“年度大计划”，改成“两周交一次作业”',
-      action: '别关起门筹备几个月才见人；每 14 天逼自己拿出一个哪怕只有 60 分的成品发出去，靠外界真实反馈续上干劲。',
-    });
-  }
-
-  if ((bf.complete || s1.quizDone) && press >= 60) {
-    poisons.push({
-      title: '押重本、压货、或者 24 小时随时被催命的活',
-      reason: `你的压力敏感度偏高(${press}分)，一旦碰到借钱压货、失控推不动或半夜急电不断的局面，很容易睡不好、情绪崩溃。`,
-    });
-    guards.push({
-      title: '所有新尝试都守住「轻投入、随时能停」底线',
-      action: '试错成本控制在亏得起的闲钱内，优先选不用压货、不用 24 小时待命、能按自己节奏交付的事。',
-    });
-  }
-
-  if ((bf.complete || s1.quizDone) && soc <= 40) {
-    poisons.push({
-      title: '天天应酬陪笑、拼命推销的纯社交活',
-      reason: `你偏安静内敛(${soc}分)，频繁和陌生人寒暄非常耗电，硬干这类工作反而埋没了你的专注优势。`,
-    });
-    guards.push({
-      title: '用「好作品」替你交朋友，别硬挤圈子',
-      action: '先拿出拿得出手的干货、工具或文章吸引同频的人主动来找你，把有限精力留给真正谈得来的人。',
-    });
-  } else if ((bf.complete || s1.quizDone) && soc >= 65) {
-    guards.push({
-      title: '找「搭子」或公开打卡，别靠一个人硬撑',
-      action: `你很容易从互动里获得干劲(${soc}分)。做事时找个一起推进的伙伴，或者发到朋友圈/群里接受围观，执行力会直接翻倍。`,
-    });
-  }
-
-  if (vr.complete && vr.econ.riskPct <= 40 && vr.econ.lossAversionPct >= 65) {
-    poisons.push({
-      title: '大起大落的高风险投机',
-      reason: `你偏看重稳妥(${vr.econ.riskPct}分)且对亏钱很敏感(${vr.econ.lossAversionPct}分)，高杠杆搏一把的玩法会让你坐立难安、动作变形。`,
-    });
-  }
-
-  if (plan >= 68 && grit >= 60 && stim <= 45) {
-    poisons.push({
-      title: '朝令夕改、毫无规矩的混乱团队',
-      reason: `你做事讲条理(${plan}分)又重稳定，频繁推倒重来、拍脑袋瞎指挥的环境会让你特别难受。`,
-    });
-    guards.push({
-      title: '小心「准备工作做太久，迟迟不开始」',
-      action: '爱规划的人容易把方案改来改去拖延动手，给自己定个 7 天截止日，先跑通最小版本再慢慢完善。',
-    });
-  }
+  // 仅作为可跳过的偏好昵称。候选必须与单独领先的兴趣一致，
+  // 并且三项都有正向支持，不允许加权平均掩盖相反的分项。
+  const first = rankedArchetypes[0];
+  const matched = bf.complete && ri.complete && vr.complete &&
+    ri.topCode===first.interest && first.parts.every(([,n])=>n>50) &&
+    first.fitScore>rankedArchetypes[1].fitScore;
+  const primaryArchetype = matched ? first : null;
 
   return {
     precision,
@@ -599,16 +527,14 @@ export function evaluateAll(state = {}) {
     level,
     levelTitle,
     primaryArchetype,
-    secondaryArchetype,
+    secondaryArchetype:null,
     rankedArchetypes,
-    poisons,
-    guards,
+    poisons:[], guards:[], // 旧字段留空，具体问题与练习由 exploration.js 生成
   };
 }
 
 // ===== 5. 通用《私人 AI 深度教练数据包》生成器 =====
-export function buildAiCoachPack(state = {}) {
-  const ev = evaluateAll(state);
+export function buildAiCoachPack(state = {}, ev = evaluateAll(state)) {
   const lines = [];
   lines.push('# 个人操作系统实测档案 · 人生刻度（自我探索）',
     '请把下列内容当成个人自述和当次表现。先追问一个真实经历，再给两种可能的解释和一项可验证的小行动。不得作临床、智力、职业胜任或投资判断。',
@@ -623,6 +549,7 @@ export function buildAiCoachPack(state = {}) {
   if(t.valid) lines.push('本次颜色任务正确 '+t.correctCount+'/24');
   if(d.done) lines.push('本次顺背、倒背通过长度 '+d.forwardMax+'、'+d.backwardMax+'，0 表示未通过起始长度');
   if(c.done) lines.push('本次直觉练习正确 '+c.rationalScore+'/7');
+  if(lines.length===3) return '';
   lines.push('参考框架：中文版大五研究 https://doi.org/10.1177/10731911211008245 （未验证本站题目）',
     '## 我的现实背景补充','想解决的问题：','最近的一次例子：','可以投入的时间：');
   return lines.join('\n');

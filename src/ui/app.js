@@ -1,3 +1,5 @@
+import { TOPICS, topicById, discoveries } from '../engine/exploration.js';
+import { makePoster } from './poster.js';
 import { STAGE1_ITEMS, buildGoNoGoTrials } from '../data/stage1.js';
 import { BF40_ITEMS, RIASEC24_ITEMS, VR18_ITEMS, pairOptions } from '../data/stage2.js';
 import {
@@ -47,7 +49,11 @@ function loadState(){
 }
 let state=loadState();
 let realState=null;
-let nav={tab:'test',entered:false,index:state.draft?.index??0,view:state.draft?'story':null};
+function initialNav(){
+  const resume=state.draft && !state.recent;
+  return {tab:'test',entered:false,index:state.draft?.index??0,view:resume?'story':null,page:0};
+}
+let nav=initialNav();
 const direct=location.hash.match(/^#story-([0-2])$/);
 if(direct && !state.draft){
   nav.index=+direct[1];
@@ -210,7 +216,7 @@ function storyChoices(index,picks) {
     <div class="paper">
       <div class="row-between">
         <span class="eyebrow">答应之后　0${index+1} / 03</span>
-        <span class="meta">${['约 1 分钟','接下来','换个条件'][step]}</span>
+        <span class="meta">${['1 分钟 · 仅存本机','接下来','换个条件'][step]}</span>
       </div>
       ${heading(title,step?'':s.punch)}
       <p>${text}</p>
@@ -218,10 +224,11 @@ function storyChoices(index,picks) {
     </div>
   </article>
   <div class="under">
-    ${step?'<button class="link-btn" data-story="back">上一步</button>':'<button class="link-btn" data-action="preview-demo">先看示例报告</button>'}
-    <button class="link-btn" data-tab="test">全部故事和 13 关自测 ›</button>
+    ${step?'<button class="link-btn" data-story="back">上一步</button>':
+      '<button class="link-btn" data-guide="topics">按问题探索</button><button class="link-btn" data-action="preview-demo">示例报告</button>'}
+    <button class="link-btn" data-tab="test">直接自测 ›</button>
   </div>
-  ${step?'<button class="link-btn" data-story="skip">都不像我，跳过这一集</button>':'<p class="footnote">先玩 1 分钟故事热身，再解锁 13 关性格天赋自测与个人说明书（进度仅存本机）</p>'}`;
+  ${step?'<button class="link-btn" data-story="skip">都不像我，跳过这一集</button>':'<p class="footnote">故事不计分，随时可以停下来</p>'}`;
 }
 
 function summaryCard(index,record) {
@@ -241,9 +248,14 @@ function outcome(index) {
   const s=STORIES[index], record=state.stories[index];
   return `${picture(5,'short')}<article class="paper">
     ${summaryCard(index,record)}
+    <details><summary>记下我这样选的原因</summary>
+      <label>${s.reflect} 也可以是别的原因。（仅本机）
+        <textarea class="input-field" data-reflect="${index}" rows="3" maxlength="200">${escapeText(record.reason)}</textarea></label>
+    </details>
     <h2>${record.line?'我练过的话':'回到开头，可以这样说'}</h2>
     <blockquote>${escapeText(record.line||s.lines[record.picks[0]])}</blockquote>
     ${primary('data-story="practice"','换我来练一句')}
+    <button class="btn btn-full" data-guide="topics">换个生活问题练一练</button>
     <button class="btn btn-full" data-share="${index}">让朋友猜我的第一步</button>
     </article>
     <article class="card">${checkIn(index)}</article>
@@ -291,7 +303,7 @@ async function handleStory(el) {
     nav.index=i;
     if(state.draft?.index===i && replay==null) return openView('story');
     if(state.stories[i] && replay==null) return openView('outcome');
-    state.draft={index:i,picks:[]};
+    state.recent=null;state.draft={index:i,picks:[]};
     saveState();
     return openView('story');
   }
@@ -300,7 +312,7 @@ async function handleStory(el) {
     if(!state.draft) state.draft={index:i,picks:[]};
     const draft=state.draft;
     nav.index=draft.index;
-    draft.picks.push(+decision);
+    state.recent=null;draft.picks.push(+decision);
     if(draft.picks.length===3) {
       state.stories[draft.index]={picks:draft.picks,line:'',check:null};
       state.draft=null;
@@ -338,54 +350,72 @@ async function handleStory(el) {
   }
 }
 const QUESTS=[
-  ['s1_quiz','做事习惯快测','12 题 · 1.5 分钟',4,'看你靠什么来劲、适合快节奏还是慢打磨'],
-  ['gonogo','反应与刹车挑战','45 秒',1,'绿圆快点、红方忍住，客观测速度与冲动刹车'],
-  ['bf_N','情绪与抗压关','8 题 · 1 分钟',1,'测遇事稳不稳得住、面对高压的承压余量'],
-  ['bf_E','社交与精力关','8 题 · 1 分钟',3,'测靠人群充电还是独处充电、对新鲜感的需求'],
-  ['bf_O','开放与实操关','8 题 · 1 分钟',4,'测偏动手出实物还是爱钻抽象规律与尝新'],
-  ['bf_A','相处与分寸关','8 题 · 1 分钟',3,'测人际信任、协作顺和与自我锋芒的平衡'],
-  ['bf_C','坚持与条理关','8 题 · 1 分钟',5,'测抗枯燥耐力和行动前的规划习惯'],
-  ['riasec','职业与副业方向','24 题 · 2 分钟',2,'找出你最顺手的 3 类工作和副业兴趣方向'],
-  ['vr18','两难底线取舍','18 题 · 2 分钟',0,'15 组二选一取舍，排清最不能妥协的核心底线'],
-  ['theater','现实情境微剧场','8 幕 · 2 分钟',3,'职场、合作与家庭真实两难秒选，回看处事习惯'],
-  ['stroop','专注力抗干扰','45 秒',4,'忽略汉字字义只看颜色，测干扰下的专注切换'],
-  ['digit','顺背与倒背记忆','2 分钟',5,'自适应递增数字，测大脑同时记事与翻转容量'],
-  ['crt','7 道直觉陷阱题','2 分钟',2,'测遇事容易凭第一直觉拍板，还是习惯冷静复核'],
+  ['s1_quiz','做事习惯快测','12 题 · 1.5 分钟',4,'看你靠什么来劲、喜欢什么节奏'],
+  ['gonogo','反应与刹车挑战','45 秒',1,'绿圆快点、红方忍住，回看本轮反应'],
+  ['bf_N','情绪与抗压关','8 题 · 1 分钟',1,'看看最近面对压力时的感受'],
+  ['bf_E','社交与精力关','8 题 · 1 分钟',3,'聊聊社交和尝试新鲜事的感受'],
+  ['bf_O','好奇与尝新关','8 题 · 1 分钟',4,'看看你对新体验和抽象问题的态度'],
+  ['bf_A','相处与分寸关','8 题 · 1 分钟',3,'你会怎样合作、表达不同意见'],
+  ['bf_C','坚持与条理关','8 题 · 1 分钟',5,'看看自己怎样规划和坚持'],
+  ['riasec','活动兴趣','24 题 · 2 分钟',2,'看看你更愿意尝试哪些活动'],
+  ['vr18','两难与取舍','18 题 · 2 分钟',0,'回看 15 组对比和 3 次情境选择'],
+  ['theater','现实情境微剧场','8 幕 · 2 分钟',3,'遇到人情和分歧，你会怎么回应'],
+  ['stroop','专注力抗干扰','45 秒',4,'忽略汉字字义只看颜色，记录这次的正确率和用时'],
+  ['digit','顺背与倒背记忆','2 分钟',5,'自适应递增数字，记录这次能复述的长度'],
+  ['crt','7 道直觉陷阱题','2 分钟',2,'试试哪些题值得多想一步'],
 ];
 function doneList(ev) {
   const s=ev.stage3;
   return [ev.stage1.quizDone,ev.stage1.gonogo.done,...['N','E','O','A','C'].map(c=>ev.bigfive.domains[c].done),
     ev.riasec.complete,ev.valuesRisk.complete,ev.theater.complete,s.stroop.done,s.digitSpan.done,s.crt.done];
 }
+function nextQuest(ev) {
+  const done=doneList(ev);
+  const partial=QUESTS.filter(([id])=>{
+    const cfg=getQuizConfig(id);
+    return cfg && cfg.items.some(q=>cfg.ansObj[q.id]!=null) && cfg.items.some(q=>cfg.ansObj[q.id]==null);
+  });
+  const resume=partial.find(([id])=>id===state.recent)||partial[0];
+  if(resume){
+    const cfg=getQuizConfig(resume[0]);
+    const remaining=cfg.items.filter(q=>cfg.ansObj[q.id]==null).length;
+    return {quest:resume,label:'接着答 · '+resume[1]+'（剩 '+remaining+' 题）',partial:true};
+  }
+  const priority=topicById(state.topic)?.route || [];
+  const quest=priority.map(id=>QUESTS.find(q=>q[0]===id)).find(q=>!done[QUESTS.indexOf(q)])
+    || QUESTS.slice(0,10).find((q,i)=>!done[i]);
+  return quest ? {quest,label:'第 '+(QUESTS.indexOf(quest)+1)+' 关 · '+quest[1]} : null;
+}
+
 function renderTestTab(ev) {
   const done=doneList(ev);
-  const nextIdx=done.findIndex(v=>!v);
-  const nextQ=nextIdx>=0?QUESTS[nextIdx]:null;
+  const next=nextQuest(ev);
+  const topic=topicById(state.topic);
+  const pending=state.journal.findIndex(row=>!row.reviews.length||row.reviews[0].result===2);
   const groups=[
-    { title:'第 1 章 · 新手摸底（测完出初判）', range:[0,2] },
-    { title:'第 2 章 · 性格拆解微关（5 关 × 1 分钟）', range:[2,7] },
-    { title:'第 3 章 · 方向、底线与微剧场', range:[7,10] },
+    { title:'第 1 章 · 做事习惯与反应', range:[0,2] },
+    { title:'第 2 章 · 认识五种倾向', range:[2,7] },
+    { title:'第 3 章 · 兴趣、取舍与相处', range:[7,10] },
     { title:'第 4 章 · 脑力挑战（选做）', range:[10,13] },
   ];
-  return `<div class="row-between"><h2>答应之后</h2><b class="eyebrow">生活小剧场 ${Object.keys(state.stories).length}/3</b></div>
-    <p>一分钟小故事，换个条件再选一次，先热热身。</p>
-    ${STORIES.map((_,i)=>storyLink(i)).join('')}
-
-    <div class="chapter quest-hub">
-      <div class="quest-hub-top">
-        <span class="lv-chip"><b>Lv.${ev.level}</b>${ev.levelTitle}</span>
-        <span class="eyebrow">已通关 ${ev.completedQuests} / 13 · 徽章 ${ev.unlockedCount}/10</span>
-      </div>
-      <progress max="13" value="${ev.completedQuests}"></progress>
-      ${nextQ ? `
-        <p style="margin:0 0 10px;font-size:15px;"><b>下一关推荐：</b>${nextIdx+1}. ${nextQ[1]}（${nextQ[2]}）— ${nextQ[4]}</p>
-        ${primary(`data-start-runner="${nextQ[0]}"`, `继续第 ${nextIdx+1} 关：${nextQ[1]}`)}
-      ` : `
-        <p style="margin:0 0 10px;font-size:15px;">全部 13 关已通关！随时去报告页查看避坑清单和 AI 规划包。</p>
-        ${primary('data-tab="report"', '查看我的完整报告')}
-      `}
+  return `<section class="quest-hub">
+    <div class="quest-hub-top">
+      <span class="lv-chip"><b>Lv.${ev.level}</b>${ev.levelTitle}</span>
+      <span class="meta">已体验 ${ev.completedQuests} / 13</span>
     </div>
-
+    <progress max="13" value="${ev.completedQuests}"></progress>
+    ${next?`<p>${next.partial?'上次停在这里，答案已经保留。':next.quest[4]+' · '+next.quest[2]}</p>
+      ${primary('data-start-runner="'+next.quest[0]+'"',next.label)}`:
+      `<h2>${done.every(Boolean)?'13 关全部体验完了':'主线完成，脑力挑战选做'}</h2>
+      ${primary('data-tab="report"','看看我的发现')}`}
+    ${pending<0?'':`<button class="btn btn-full" data-follow="${pending}">回访 · ${topicById(state.journal[pending].topic).title}</button>`}
+  </section>
+  <button class="episode goal" data-guide="topics">${picture(topic?.art??4)}
+    <span><small>${topic?'当前问题 · 换一个':'按问题探索'}</small><strong>${topic?.title||'你想解决什么？'}</strong></span><b>›</b></button>
+  ${topic?`<button class="btn btn-full" data-guide="scene">练一练 · ${topic.title}</button>`:''}
+  <div class="row-between chapter"><h2>答应之后</h2><b class="eyebrow">小剧场 · ${Object.keys(state.stories).length}/3</b></div>
+  ${STORIES.map((_,i)=>storyLink(i)).join('')}
+  <h2 class="chapter">13 关自测</h2>
     ${groups.map((g)=>{
       const items=QUESTS.slice(g.range[0], g.range[1]);
       const gDone=done.slice(g.range[0], g.range[1]).filter(Boolean).length;
@@ -419,10 +449,13 @@ function renderMirrorTab(ev) {
     ${list.map((m,i)=>`<article class="card"><h2>${escapeText(m.fromName)} 眼中的你</h2>
       <small>${escapeText(m.relTag)}</small>
       ${m.note?`<blockquote>${escapeText(m.note)}</blockquote>`:''}
-      ${m.rows.filter(r=>r.code!=='EXT_FUEL').map(r=>`${bar(r.name+' · 好友观察',r.otherPct)}${r.selfPct==null?'':`<small>相关自评 ${r.selfPct} · 题目不同，仅供讨论</small>`}`).join('')}
+      <p>有观察的题目 ${m.observed} / 28。只显示答满 4 题的观察刻度。</p>
+      ${m.rows.filter(r=>r.code!=='EXT_FUEL').map(r=>r.otherPct===null?
+        `<p>${r.name} · ${r.observed}/4，观察不足</p>`:
+        `${bar(r.name+' · 4/4',r.otherPct)}${r.selfPct==null?'':`<small>相关自评 ${r.selfPct} · 题目不同，仅供讨论</small>`}`).join('')}
       <details><summary>看看好友的 28 个回答</summary>
-      <p>每项观察用 4 题换算。另 4 题同时涉及自主和外界鼓励，分开看更清楚。</p>
-      ${rowsOf(MIRROR28_ITEMS,m.answers,LIKERT_MIRROR)}</details>
+      <p>另 4 题同时涉及自主和外界鼓励，分开看更清楚。旧版的“一般 / 说不准”保留原来的中间项。</p>
+      ${rowsOf(MIRROR28_ITEMS,m.answers,m.mirrorVersion===2?LIKERT_MIRROR.map((v,i)=>i===2?{label:'一般'}:v):LIKERT_MIRROR)}</details>
       <p>试着问问对方，最近哪件事让你有这种印象？</p>
       <button class="link-btn" data-remove="${i}">移除这份反馈</button></article>`).join('')}
     <details class="card"><summary>两个人的看法不同，谁更准？</summary><p>观察角度不同，都可能有道理。自评和好友题目不完全相同，不能把分差直接当作盲点。</p>
@@ -442,11 +475,11 @@ function renderMilestone(ev) {
     text=names.join('、')+'在各自 5 次取舍中'+(names.length>1?'都':'')+'被选了 '+best+' 次。';
   }
   if(key==='theater') text='8 种场景，8 个决定。去报告里看看，你和不同的人相处时，做法有什么不同。';
-  const next=QUESTS[doneList(ev).findIndex(v=>!v)];
+  const next=nextQuest(ev)?.quest;
   return `${picture(img)}<div class="paper"><b class="eyebrow">自测进度 · ${ev.completedQuests} / 13</b>
     ${heading(name,'这一关完成了')}
     <p>${text}</p>
-    ${next?primary(`data-start-runner="${next[0]}"`,'下一关 · '+next[1]):''}
+    ${next?primary(`data-start-runner="${next[0]}"`,'下一关 · '+next[1]):'<p>主线已完成。最后三关可自由选做。</p>'}
     <button class="btn btn-full" data-tab="report">查看我的报告</button>
     <button class="btn btn-full" data-tab="test">回到闯关地图</button></div>`;
 }
@@ -464,73 +497,97 @@ function labLines(ev){
   };
 }
 function rowsOf(items,answers,scale=LIKERT_5) {
-  return items.map(q=>`<p class="source-answer">${q.text}<br><b>${scale[answers[q.id]-1]?.label||'未答'}${q.keyed===-1 && q.axis!=='EXT_FUEL'?' · 反向计分':''}</b></p>`).join('');
+  return items.map(q=>`<p class="source-answer">${q.text}<br><b>${answers[q.id]===null?'没观察过':scale[answers[q.id]-1]?.label||'未答'}${answers[q.id]!=null && q.keyed===-1 && q.axis!=='EXT_FUEL'?' · 反向计分':''}</b></p>`).join('');
 }
 function bar(label,n){
   return `<div class="metric-row"><div class="metric-head"><b>${label}</b><strong>${n}</strong></div>
     <progress max="100" value="${n}"></progress></div>`;
 }
-function reportLead(ev,records) {
-  const bf=state.bf40Answers;
-  if(ev.bigfive.domains.C.done && bf.bf_25>=4 && bf.bf_35>=4) {
-    return `${heading('你能坚持，','也会卡在收尾？')}
-      <p>你认同没有表扬也能推进，也提到碰上繁琐的收尾会拖一拖。上次停下来时，是最后一步太琐碎，还是有别的事更重要？</p>
-      <details><summary>看看我当时怎么答</summary>${rowsOf(BF40_ITEMS.filter(t=>[25,35].includes(t.index)),bf)}</details>`;
-  }
-  if(records.length) {
-    const id=records.find(i=>state.stories[i].picks[0]!==state.stories[i].picks[2])??records[0];
-    const [a,,c]=state.stories[id].picks, s=STORIES[id];
-    return `${heading(s.variable,a===c?'你没有改主意':'你换了个选择')}
-      <p>一开始你选了“${s.choices[a]}”，换个条件后${a===c?'还是':'选了'}“${s.choices[c]}”。${s.reflect}</p>`;
-  }
-  if(ev.stage1.quizDone) {
-    const axis=Object.values(ev.stage1.axes).sort((a,b)=>Math.abs(b.pct-50)-Math.abs(a.pct-50))[0];
-    return `${heading(ev.stage1.prototype.name)}
-      <p>${axis.name}？这一组的三题里，你的回答${axis.pct===50?'平均在中间':'偏向“'+axis.tendency+'”'}。最近有没有一次例外？</p>`;
-  }
-  if(ev.riasec.complete) return heading('你愿意尝试什么？')+'<p>'+ev.riasec.consistency+'</p>';
-  if(ev.bigfive.completedDomainsCount) {
-    const d=Object.values(ev.bigfive.domains).find(d=>d.done);
-    return heading(d.name,'这次换算为 '+d.pct+' 分')+'<p>这是 8 道题换算后的结果。哪一题最像最近的你？</p>';
-  }
-  return heading('我的探索笔记')+'<p>往下看这次的记录。哪一点和你预想的不一样？</p>';
+function evidenceFor(card,ev) {
+  const rows=card.keys.map(key=>{
+    if(key==='interest') return `<p>${ev.riasec.ranked.map(t=>t.name.split(' ')[0]+' '+t.pct).join('、')}。每项 4 题。</p>`;
+    if(key==='pairs') return `<p>${ev.valuesRisk.anchors.map(a=>a.name+' '+a.wins+'/5').join('、')}</p>`;
+    if(key==='labs') return '<p>查看“原题与依据”里的本轮次数和表现。仅供自我观察。</p>';
+    if(key==='vr_5'){
+      const q=VR18_ITEMS.find(q=>q.id===key);
+      return '<p>'+q.prompt+'</p><b>'+pairOptions(q).find(o=>o.code===state.vrAnswers[key]).text+'</b>';
+    }
+    if(key==='th_3'){
+      const q=THEATER_SCENES[2];
+      return '<p>'+q.title+'</p><b>'+q.options.find(o=>o.key===state.theaterAnswers[key]).text+'</b>';
+    }
+    const [items,map,scale]=key.startsWith('bf_')?[BF40_ITEMS,state.bf40Answers,LIKERT_5]:
+      key.startsWith('ri_')?[RIASEC24_ITEMS,state.riasecAnswers,LIKERT_INTEREST]:[STAGE1_ITEMS,state.stage1Answers,LIKERT_5];
+    return rowsOf(items.filter(q=>q.id===key),map,scale);
+  }).join('');
+  if(card.story!=null) return `<p>只比较故事第 1 次和第 3 次的决定。中间的情节也可能影响你。故事不参与计分。</p>
+    ${state.stories[card.story].reason?`<blockquote>我的理由　${escapeText(state.stories[card.story].reason)}</blockquote>`:''}
+    <button class="btn btn-full" data-episode="${card.story}">回看这一集</button>`;
+  return rows+'<p>这是回看问题，不做能力或健康判断。完整计算和参考资料在「原题与依据」。</p>';
 }
 
 function renderReportTab(ev) {
-  const s=ev.stage1, bf=ev.bigfive, ri=ev.riasec, vr=ev.valuesRisk, labs=ev.stage3;
-  const records=Object.keys(state.stories).map(Number);
-  const lab=labLines(ev);
-  const action = bf.domains.C.done && state.bf40Answers.bf_35>=4
-    ? '你提到收尾时容易拖着不做。如果今晚准备停工，就先花两分钟处理一件收尾小事。'
-    : s.quizDone && state.stage1Answers.s1_2>=4
-    ? '你提到两周看不到进展时容易没劲。这周开始一件事前，先写下周五能拿出来看的一个小成果。'
-    : s.quizDone && state.stage1Answers.s1_3>=4
-    ? '你提到和别人一起推进时更快。下次准备开始时，约个朋友，结束后互相说说各自做到了哪一步。'
-    : '挑一件最近想做的事，给它一个明确时机。比如，晚饭后放下碗筷，就出门走五分钟。';
-  const opened=records.length || ev.completedQuests;
-  return `${picture(5,'short')}<div class="paper">
-    <b class="eyebrow">我的报告 · ${records.length} 集故事 / ${ev.completedQuests} 关自测</b>
-    ${opened?reportLead(ev,records):heading('从一次选择开始')}
-    ${!opened?`<p>给朋友帮忙，你会答应到哪一步？</p>${primary('data-episode="0"','先玩一集 · 约 1 分钟')}
-      <button class="btn btn-full" data-start-runner="s1_quiz">直接做习惯快测</button>
-      <button class="link-btn" data-action="preview-demo">先看看示例</button>`:
-      ''}
-    </div>
-    ${ev.primaryArchetype?`<article class="card"><b class="eyebrow">综合画像 · 仅供参考</b>
-      <h2>${ev.primaryArchetype.name}</h2>
-      <p style="margin-top:4px;">${ev.primaryArchetype.tagline}。</p>
-      <div class="fit-box"><strong>最顺手的工作 / 副业筛选标准</strong><p>${ev.primaryArchetype.fitCriteria}</p></div>
-      <details style="margin-top:12px;"><summary>这个画像怎么算出来的？</summary>
-      <p>六个类型各自把三项刻度按比例相加，四舍五入。只有最高分超过 50 且没有并列时才显示。权重由本站设定，供自我对照参考。</p>
-      ${ev.rankedArchetypes.map(a=>`<p><b>${a.name} · ${a.fitScore}</b><br>${a.parts.map(([name,n,w])=>name+' '+n+' × '+w+'%').join(' + ')}</p>`).join('')}</details></article>`:''}
-    ${(ev.poisons.length||ev.guards.length)?`<article class="insight-card">
-      <b class="eyebrow">基于自评的避坑与实操清单（请结合经历核对）</b>
-      <h2>怎么避开内耗、用好自己？</h2>
-      ${ev.poisons.map(p=>`<div class="poison-box"><strong>可能消耗你的模式：${p.title}</strong><p>${p.reason}</p></div>`).join('')}
-      ${ev.guards.map(g=>`<div class="guard-box"><strong>可试的防弃坑做法：${g.title}</strong><p>${g.action}</p></div>`).join('')}
+  const cards=discoveries(state,ev);
+  const index=Math.min(nav.page||0,Math.max(0,cards.length-1));
+  const card=cards[index];
+  const topic=topicById(state.topic);
+  const guide=topicById(card?.topic)||topic;
+  const pack=buildAiCoachPack(state,ev);
+  const chosen=state.journal.length||Object.keys(state.stories).length;
+  const next=card?null:nextQuest(ev);
+  const demo=!!realState;
+  const tools=`<div class="tools">
+    ${ev.completedQuests?'<button data-guide="sources">原题与依据</button>':''}
+    ${!demo&&chosen?'<button data-guide="journal">我的记录</button>':''}
+    ${pack?'<button data-guide="export">导出摘要</button>':''}
+    ${!demo&&(card||chosen)?`<button data-guide="poster" data-phrase="${guide?.id||'limits'}">做张分享卡</button>`:''}
+  </div>`;
+  return `${picture(card?.art??5,'strip')}<article class="paper discovery">
+    <div class="row-between"><b class="eyebrow">${demo?'示例报告':topicById(card?.topic)?.label||'我的报告'} · ${ev.completedQuests} 关自测</b>
+      ${card?`<b class="counter">${index+1} / ${cards.length}</b>`:''}</div>
+    ${card?`${heading(card.title)}<p>${card.text}</p>
+      <blockquote>${card.ask}</blockquote>
+      ${!demo&&guide?`<button class="link-btn" data-train="${guide.id}">练一次 · ${guide.title} ›</button>`:''}
+      <details><summary>这条发现从哪来？</summary>${evidenceFor(card,ev)}</details>
+      ${cards.length>1?`<div class="turn"><button class="btn" data-card="${index-1}" ${index===0?'disabled':''}>上一张</button>
+        <button class="btn btn-blue" data-card="${(index+1)%cards.length}">${index+1===cards.length?'回到第一张':'下一张发现 →'}</button></div>`:''}`:
+      `${heading('从一次选择开始')}<p>看看条件变化时，你会不会改主意。</p>
+      ${primary('data-episode="0"','玩一次小剧场')}
+      <button class="btn btn-full" data-start-runner="${next.quest[0]}">${next.label}</button>
+      <button class="link-btn" data-action="preview-demo">先看看示例</button>`}
+  </article>${tools}
+  ${!demo?`<article class="card">
+    <div class="row-between"><b class="eyebrow">${topic&&topic===guide?'我的问题':'现实练习'}</b>
+      <button class="link-btn" data-guide="topics">${topic?'换问题 · 当前选了'+topic.label:'自己选问题'} ›</button></div>
+    ${guide?`<h2>${guide.title}</h2><p>${guide.test}</p>
+      ${!card?primary('data-train="'+guide.id+'"','进场景练一次'):''}
+      ${!topic||topic!==guide?'<p class="meta">这只是一个提议。不像你？可以换个问题。</p>':''}`:'<p>从关系、学习、生活或方向里，选一件你想解决的小事。</p>'}
     </article>`:''}
-    ${records.length?`<h2 class="chapter">答应之后 · 我的选择</h2>${records.map(i=>storyLink(i)).join('')}
-      ${records.map(i=>state.stories[i].line?`<div class="card"><b>第 ${i+1} 集 · 练过的话</b><blockquote>${escapeText(state.stories[i].line)}</blockquote>${checkIn(i)}</div>`:'').join('')}`:''}
+  ${ev.primaryArchetype||ev.riasec.complete?`<article class="card"><b class="eyebrow">自述兴趣 · 非能力测评</b>
+    <h2>${ev.primaryArchetype&&!state.hideName?'可选昵称 · '+ev.primaryArchetype.name:'先看具体偏好'}</h2>
+    <p>${ev.riasec.consistency}</p>
+    ${ev.primaryArchetype&&!state.hideName?`<details><summary>为什么会有这个昵称？</summary>
+      <p>兴趣必须单独领先且与昵称对应，还要三项都高于量尺中点、加权总分单独领先。中点和权重是产品规则，未经心理测量验证。</p>
+      ${ev.rankedArchetypes.map(a=>`<p><b>${a.name} · ${a.fitScore}</b><br>${a.parts.map(([name,n,w])=>name+' '+n+' × '+w+'%').join(' + ')}</p>`).join('')}
+      <p>这里仅组合了部分题目，关系生活请单看自己的取舍。</p></details>`:''}
+    ${ev.primaryArchetype&&!demo?`<button class="link-btn" data-guide="nickname">${state.hideName?'显示可选昵称':'不像我，隐藏昵称'}</button>`:''}</article>`:''}
+  ${ev.stage3.mirrors.length?primary('data-tab="mirror"','回看好友的观察'):''}
+  <p class="footnote">自编题目仅供探索，不用于诊断、招聘或投资决策。</p>`;
+}
+
+function subHeader(title,art) {
+  return `${picture(art,'strip')}<div class="paper"><b class="eyebrow">我的报告</b>
+    ${heading(title)}<button class="link-btn" data-guide="return">‹ 返回我的发现</button></div>`;
+}
+function allSources(ev) {
+  const s=ev.stage1, bf=ev.bigfive, ri=ev.riasec, vr=ev.valuesRisk, labs=ev.stage3;
+  const lab=labLines(ev);
+  return `${subHeader('原题与依据',5)}
+    <details class="card"><summary>怎么理解分数？</summary>
+      <p>五档自评按 1～5 分计算，反向题用 6 减去原分。均值减 1 后乘 25，四舍五入得到 0～100 的刻度。75 分代表平均约 4 分，不是人群排名。</p>
+      <p>题目和解释规则由本站编写。外部研究用于说明思路，没有验证本站题库与昵称。故事、练习、好友观点不会改变自评分数。</p>
+      <p>行动练习参考${cite('行动计划元分析','10.1080/10463283.2024.2334563')}，请结合实际体验判断。</p>
+    </details>
     ${s.quizDone?`<article class="card"><b class="eyebrow">第 1 关 / 12 题</b><h2>你习惯怎么做事？</h2>
       ${Object.values(s.axes).map(a=>`<details><summary>${a.name} · ${a.pct}</summary><p>0 靠近“${a.lowLabel}”，100 靠近“${a.highLabel}”。</p><p>${a.desc}</p>
         ${rowsOf(STAGE1_ITEMS.filter(q=>q.axis===a.code),state.stage1Answers)}</details>`).join('')}
@@ -546,7 +603,9 @@ function renderReportTab(ev) {
       ${vr.anchors.map(a=>`<div class="statline">${a.name}<b>${a.wins} / 5 次</b></div>`).join('')}
       <details><summary>回看 15 次选择</summary><p>每个方向参与 5 次比较，每选一次记 1 次。次数相同视为并列。</p>
       ${VR18_ITEMS.filter(q=>q.kind==='pair').map(q=>`<p>${q.prompt}<br><b>${pairOptions(q).find(o=>o.code===state.vrAnswers[q.id]).text}</b></p>`).join('')}</details>
-      <details><summary>另外三次取舍</summary>${VR18_ITEMS.filter(q=>q.kind==='game').map(q=>`<p>${q.title} · ${q.options.find(o=>o.key===state.vrAnswers[q.id]).text}</p>`).join('')}
+      <details><summary>另外三次取舍</summary>${VR18_ITEMS.filter(q=>q.kind==='game').map(q=>`<p>${q.scenario}<br><b>${q.options.find(o=>o.key===state.vrAnswers[q.id]).text}</b></p>
+        ${realState?'':`<label>为什么这样选？（选填，仅本机）
+          <textarea class="input-field" data-reason="${q.id}" rows="2" maxlength="200">${escapeText(state.reasons[q.id])}</textarea></label>`}`).join('')}
       <p>这是三次情境选择，不能判断投资能力。参考${cite('风险偏好研究','10.1126/sciadv.1701381')}。</p></details></article>`:''}
     ${ev.theater.complete?`<article class="card"><h2>遇到分歧，你会怎么做？</h2>
       <p>回看当时的想法。选项只记录处事习惯，不给情商打分。</p>
@@ -555,26 +614,157 @@ function renderReportTab(ev) {
       ${[['反应',s.gonogo,'gonogo'],['颜色',labs.stroop,'stroop'],['记忆',labs.digitSpan,'digit'],['直觉',labs.crt,'crt']].filter(([,v])=>v.done).map(([name,,key])=>`<p><b>${name}</b>　${lab[key]}</p>`).join('')}
       ${labs.crt.done?`<details><summary>逐题看解法</summary>${CRT_ITEMS.map(q=>`<p>${q.prompt}</p><b>你写了 ${escapeText(state.stage3.crt.answers[q.id])}</b><p>${q.explanation}</p>`).join('')}</details>`:''}
       <p>状态、设备和练习都会影响表现。短任务难以判断长期能力。参考${cite('认知任务重测研究','10.3758/s13428-017-0935-1')}。</p></article>`:''}
-    ${ev.completedQuests?`<div class="card"><h2>怎么理解这些分数？</h2>
-      <p>五档自评按 1～5 分计算，反向题用 6 减去原分。均值减 1 后乘 25，得到 0～100 的刻度。75 分指均值为 4，不是人群排名。</p>
-      <details><summary>本周可以试的一件小事</summary><p>${action}</p>
-      <p>回头记下有没有开始。做法参考${cite('行动计划元分析','10.1080/10463283.2024.2334563')}，效果因人而异。</p></details></div>
-      <div class="ai-dark-card">
-        <span class="eyebrow" style="color:#93B4F8;">免费进阶 · 零 API 费用</span>
-        <h2>把这份报告交给 AI 帮你出具体规划</h2>
-        <p>一键复制你的结构化自测摘要（已自动剔除好友名字与私人留言），贴给 DeepSeek / ChatGPT / 豆包，再补 2 句你现在的工作和现状，就能拿到量身定制的行动建议。</p>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0 8px;">
-          <button class="btn btn-blue" data-action="copy-ai">一键复制给 AI</button>
-          <button class="btn" style="background:transparent;color:#FFFFFF;border-color:#4B5B6E;" data-action="download-ai">下载 .md 文件</button>
-        </div>
-        <details><summary>预览即将复制的摘要内容</summary>
-          <textarea readonly class="input-field" rows="6">${escapeText(buildAiCoachPack(state))}</textarea>
-        </details>
-      </div>`:''}
-    ${ev.stage3.mirrors.length?primary('data-tab="mirror"','查看好友观察'):''}
-    ${!s.quizDone&&opened?primary('data-start-runner="s1_quiz"','做一次习惯快测'):''}
-    <p class="footnote">仅供自我探索，不用于诊断、招聘或投资决策。</p>`;
+    <button class="btn btn-full" data-guide="return">回到我的发现</button>`;
 }
+
+function renderTopics(){
+  return `<div class="eyebrow">按问题探索 · 随时可以换</div>
+    ${heading('你想先解决什么？')}
+    <p>选个情境，练一次。问题可以换，只影响推荐顺序，不计分。</p>
+    ${TOPICS.map(t=>`<button class="episode" data-topic="${t.id}">${picture(t.art)}
+      <span><small>${t.label}${state.topic===t.id?' · 当前问题':''}</small><strong>${t.title}</strong></span><b>›</b></button>`).join('')}
+    <button class="btn btn-full" data-guide="free">自由探索，不设问题</button>`;
+}
+
+function renderScene(){
+  const t=topicById(state.topic), pick=nav.option;
+  const ev=evaluateAll(state);
+  const route=t.route.map(k=>QUESTS.find(q=>q[0]===k));
+  return `${picture(t.art,'short')}<article class="paper">
+    <div class="row-between"><b class="eyebrow">${t.label} · 情境排练</b>
+      <button class="link-btn" data-guide="topics">换个问题</button></div>
+    ${heading(t.title)}<p>${t.scene}</p>
+    ${pick==null?choices(t.options,'scene'):`<blockquote>${t.options[pick]}</blockquote>
+      <h2>${t.replies[pick]}</h2>
+      <label for="plan">下次可以这样试，改成自己的话</label>
+      <textarea id="plan" class="input-field" rows="4" maxlength="200">${t.plans[pick]}</textarea>
+      ${primary('data-guide="save-plan"','存到我的记录，回来再看')}
+      <button class="link-btn" data-guide="scene">换一种回答</button>`}
+    </article>
+    <article class="card"><h2>想多了解一点？</h2>
+    ${route.map(q=>`<button class="btn btn-full" data-start-runner="${q[0]}">${q[1]} · ${doneList(ev)[QUESTS.indexOf(q)]?'重新体验':q[2]}</button>`).join('')}
+    ${t.story!=null?storyLink(t.story,'相关故事'):''}
+    <button class="link-btn" data-tab="report">查看已有发现 ›</button></article>`;
+}
+
+function renderJournal(){
+  const entries=Object.keys(state.stories).map(Number);
+  return `${subHeader('我的记录',5)}
+    <div class="row-between"><h2>现实练习</h2><button class="link-btn" data-guide="topics">再练一件事 ›</button></div>
+    <p>日期按本机显示。回看每次尝试的变化，记录只留在当前浏览器。</p>
+    ${state.journal.map((row,i)=>`<article class="card">
+      <b class="eyebrow">${new Date(row.date).toLocaleDateString('zh-CN')} · ${row.reviews.length?'回看 '+row.reviews.length+' 次':'等你试试'}</b>
+      <h2>${topicById(row.topic).title}</h2><blockquote>${escapeText(row.plan)}</blockquote>
+      ${row.reviews.map(r=>`<p><b>${new Date(r.date).toLocaleDateString('zh-CN')} · ${checkLabels[r.result]}</b>
+        ${r.note?'<br>'+escapeText(r.note):''}</p>`).join('')}
+      <div class="row-between"><button class="btn" data-follow="${i}">记录这次效果</button>
+      <button class="link-btn" data-forget="${i}">移除</button></div></article>`).join('')||'<p>还没有保存过练习。</p>'}
+    ${entries.length?'<h2>答应之后</h2>':''}
+    ${entries.map(i=>`${storyLink(i)}${state.stories[i].line?`<article class="card"><blockquote>${escapeText(state.stories[i].line)}</blockquote>${checkIn(i)}</article>`:''}`).join('')}`;
+}
+
+function renderFollow(){
+  const row=state.journal[nav.row],t=topicById(row.topic);
+  return `${picture(t.art,'short')}<article class="paper">
+    <b class="eyebrow">${t.title}</b>${heading('后来，试过了吗？')}
+    <blockquote>${escapeText(row.plan)}</blockquote>
+    <div class="checks">${checkLabels.map((v,i)=>`<button data-result="${i}" aria-pressed="false">${v}</button>`).join('')}</div>
+    <label>哪里和预想不同？下次想怎么改？（选填）
+    <textarea class="input-field" maxlength="200" rows="3" id="note"></textarea></label>
+    ${primary('data-guide="review"','保存这次回看')}
+    <button class="btn btn-full" data-guide="journal">返回记录</button></article>`;
+}
+
+function renderExport(ev) {
+  return `${subHeader('导出自测摘要',2)}
+    <article class="ai-dark-card"><h2>先核对，再决定分享什么</h2>
+    <p>下方文字可以删改。包含自评与挑战表现，可能包含微剧场回答。不含好友、故事、问题选择、取舍理由和私人练习。</p>
+    <textarea id="pack" aria-label="自测摘要" class="input-field" rows="10">${escapeText(buildAiCoachPack(state,ev))}</textarea>
+    ${primary('data-action="copy-ai"','复制摘要，自己粘贴')}
+    <button class="btn btn-full" data-action="download-ai">下载当前文字</button>
+    <p>本站不会发送。粘贴到其他服务前，请确认愿意向对方提供这些内容。</p></article>`;
+}
+function renderPoster(){
+  return `${subHeader('做张分享卡',4)}<div class="card">
+    <label>选一个主题，预览分享文案<select id="phrase" class="input-field">
+    ${TOPICS.map(t=>`<option value="${t.id}" ${t.id===nav.phrase?'selected':''}>${t.label} · ${t.title}</option>`).join('')}</select></label>
+    <div id="poster" aria-live="polite"></div><p>仅包含预览中的文字和图画。可以长按保存，或下载后自己发送。</p></div>`;
+}
+async function drawPoster() {
+  const t=topicById(document.getElementById('phrase').value);
+  const target=document.getElementById('poster');
+  const art=document.querySelector('.art');
+  nav.phrase=t.id;
+  target.textContent='正在生成…';
+  try {
+    const url=await makePoster(t.art,t.share,getComputedStyle(art,'::before').backgroundImage);
+    if(nav.phrase!==t.id)return;
+    target.innerHTML=`<img alt="${t.share}" src="${url}"><a class="btn btn-full btn-blue" download="人生刻度-分享卡.png" href="${url}">下载图片</a>`;
+  } catch {
+    target.textContent='图片暂时无法生成，可长按复制这句话。'+t.share;
+  }
+}
+document.addEventListener('change',e=>{if(e.target.id==='phrase') drawPoster();});
+
+document.addEventListener('input',e=>{
+  const {reason:id,reflect}=e.target.dataset;
+  if(reflect!=null && !realState){
+    state.stories[reflect].reason=e.target.value;
+    saveState();
+  }
+  if(id && !realState){
+    state.reasons[id]=e.target.value;
+    saveState();
+  }
+});
+
+function handleGuide(el) {
+  const {guide,topic,train,scene,card,follow,result,forget}=el.dataset;
+  const report=()=>openView(null,'report');
+  if(card!=null){nav.page=+card;return report();}
+  if(guide==='return')return report();
+  if(guide==='sources'||guide==='export')return openView(guide,'report');
+  if(realState)return;
+  if(topic||train||guide==='scene'){
+    if(topic||train){state.topic=topic||train;saveState();}
+    nav.option=null;nav.page=0;
+    return openView('scene');
+  }
+  if(guide==='free'){state.topic=null;saveState();return openView(null);}
+  if(scene!=null){nav.option=+scene;return openView('scene');}
+  if(guide==='nickname'){state.hideName=!state.hideName;saveState();return report();}
+  if(guide==='save-plan'){
+    const plan=document.getElementById('plan').value.trim();
+    if(!plan)return showToast('请写下打算做的一件事');
+    state.journal.unshift({topic:state.topic,date:new Date().toISOString(),plan,reviews:[]});
+    saveState();return openView('journal','report');
+  }
+  if(follow!=null){nav.row=+follow;return openView('follow','report');}
+  if(result!=null){
+    el.parentElement.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b===el)));
+    return;
+  }
+  if(guide==='review'){
+    const selected=document.querySelector('[data-result][aria-pressed=true]');
+    if(!selected)return showToast('请先选择这次的感受');
+    const row=state.journal[nav.row];
+    row.reviews.unshift({date:new Date().toISOString(),result:+selected.dataset.result,
+      note:document.getElementById('note').value.trim()});
+    saveState();return openView('journal','report');
+  }
+  if(forget!=null){
+    if(confirm('只移除这条练习和它的回看？')){
+      state.journal.splice(+forget,1);saveState();render();
+    }
+    return;
+  }
+  if(guide==='poster'){
+    nav.phrase=el.dataset.phrase||state.topic||'limits';
+    openView('poster','report');return drawPoster();
+  }
+  if(guide==='topics'||guide==='journal')return openView(guide);
+}
+
 // ===== 通用答题与微剧场运行器 =====
 function getQuizConfig(runnerKey) {
   if (runnerKey === 's1_quiz') return { title: '第 1 关 · 做事习惯快测', items: STAGE1_ITEMS, ansObj: state.stage1Answers, scale: LIKERT_5 };
@@ -582,7 +772,7 @@ function getQuizConfig(runnerKey) {
     const title = QUESTS.find(q=>q[0]===runnerKey)[1];
     return { title: `性格自评 · ${title}`, items: getBfDomainItems(runnerKey.slice(-1)), ansObj: state.bf40Answers, scale: LIKERT_5 };
   }
-  if (runnerKey === 'riasec') return { title: '第 8 关 · 职业兴趣', items: RIASEC24_ITEMS, ansObj: state.riasecAnswers, scale: LIKERT_INTEREST };
+  if (runnerKey === 'riasec') return { title: '第 8 关 · 活动兴趣', items: RIASEC24_ITEMS, ansObj: state.riasecAnswers, scale: LIKERT_INTEREST };
   if (runnerKey === 'vr18') return { title: '第 9 关 · 两难取舍', items: VR18_ITEMS, ansObj: state.vrAnswers, scale: null };
   if (runnerKey === 'theater') return { title: '第 10 关 · 现实情境微剧场', items: THEATER_SCENES, ansObj: state.theaterAnswers, scale: null };
   return null;
@@ -857,7 +1047,7 @@ function renderTabbar() {
 function render(){
   const ev=evaluateAll(state);
   const welcome=!nav.entered && !nav.runner && !nav.view && !nav.milestone &&
-    !Object.keys(state.stories).length && !state.stage3.mirrors.length && !ev.precision && ![ev.stage1,ev.bigfive,ev.riasec,ev.valuesRisk,ev.theater].some(t=>t.answeredCount);
+    !state.topic && !state.journal.length && !state.draft && !Object.keys(state.stories).length && !state.stage3.mirrors.length && !ev.precision && ![ev.stage1,ev.bigfive,ev.riasec,ev.valuesRisk,ev.theater].some(t=>t.answeredCount);
   const solo=welcome||nav.runner||nav.milestone||nav.view;
   let body;
   if(nav.runner){
@@ -869,6 +1059,13 @@ function render(){
   else if(welcome||nav.view==='story') body=storyChoices(nav.index,state.draft?.picks||[]);
   else if(nav.view==='outcome') body=outcome(nav.index);
   else if(nav.view==='practice') body=rehearsal(nav.index);
+  else if(nav.view==='topics') body=renderTopics();
+  else if(nav.view==='scene') body=renderScene();
+  else if(nav.view==='sources') body=allSources(ev);
+  else if(nav.view==='export') body=renderExport(ev);
+  else if(nav.view==='journal') body=renderJournal();
+  else if(nav.view==='follow') body=renderFollow();
+  else if(nav.view==='poster') body=renderPoster();
   else if(nav.tab==='test') body=renderTestTab(ev);
   else if(nav.tab==='report') body=renderReportTab(ev);
   else body=renderMirrorTab(ev);
@@ -988,6 +1185,7 @@ document.addEventListener('click', async (e) => {
   }
 
   const button=e.target.closest('button');
+  if(button?.matches('[data-guide],[data-topic],[data-train],[data-scene],[data-card],[data-follow],[data-forget],[data-result]')) return handleGuide(button);
   if(button?.hasAttribute('data-remove')){
     if(confirm('只移除这份好友评价？')){
       state.stage3.mirrors.splice(+button.dataset.remove,1);saveState();render();
@@ -998,7 +1196,10 @@ document.addEventListener('click', async (e) => {
   const el = e.target.closest('[data-tab],[data-start-runner],[data-exit-runner],[data-pick-num],[data-pick-str],[data-q-step],[data-finish-quiz],[data-open-modal],[data-close-modal],[data-action],[data-gng-action],[data-stroop-action],[data-stroop-pick],[data-digit-action],[data-digit-key],[data-crt-action]');
   if (!el) return;
 
-  if (el.dataset.tab) return openView(null, el.dataset.tab);
+  if (el.dataset.tab) {
+    nav.page=0;
+    return openView(null,el.dataset.tab);
+  }
   if (el.dataset.startRunner) return startRunner(el.dataset.startRunner);
   if (el.dataset.exitRunner) return openView(null);
   if (el.dataset.openModal) {
@@ -1014,7 +1215,9 @@ document.addEventListener('click', async (e) => {
   if (el.dataset.pickNum != null || el.dataset.pickStr != null) {
     const cfg = getQuizConfig(nav.runner);
     const item = cfg.items[nav.qIdx];
+    if(item.kind==='game' && cfg.ansObj[item.id]!==el.dataset.pickStr) delete state.reasons[item.id];
     cfg.ansObj[item.id] = el.dataset.pickNum != null ? Number(el.dataset.pickNum) : el.dataset.pickStr;
+    state.recent=cfg.items.every(q=>cfg.ansObj[q.id]!=null)?null:nav.runner;
     saveState();
     render();
     clearTimers();
@@ -1144,12 +1347,12 @@ document.addEventListener('click', async (e) => {
 
   if(act==='exit-demo'||(act==='go-home' && realState)){
     state=realState;realState=null;
-    nav={tab:'test',index:state.draft?.index??0,view:state.draft?'story':null,entered:false};
+    nav=initialNav();
     render();window.scrollTo(0,0);return;
   }
   if(act==='go-home')return openView(null);
   if(act==='preview-demo'||act==='load-demo'){
-    realState=state;fillBalancedDemoState();return openView(null,'report');
+    realState=state;nav.page=0;fillBalancedDemoState();return openView(null,'report');
   }
   if (act === 'copy-mirror-link') {
     const mirrorUrl = new URL('mirror.html', window.location.href).href;
@@ -1162,20 +1365,12 @@ document.addEventListener('click', async (e) => {
     }
     return;
   }
-  if (act === 'copy-ai') {
-    const pack = buildAiCoachPack(state);
-    try {
-      await navigator.clipboard.writeText(pack);
-      showToast('已复制！直接贴给 AI 即可');
-    } catch {
-      downloadFile('人生刻度_AI专属规划包.md', pack, 'text/markdown;charset=utf-8');
-      showToast('已下载报告文件');
-    }
-    return;
-  }
-  if (act === 'download-ai') {
-    downloadFile('人生刻度_AI专属规划包.md', buildAiCoachPack(state), 'text/markdown;charset=utf-8');
-    showToast('已下载报告文件');
+  if (act==='copy-ai'||act==='download-ai') {
+    const pack=document.getElementById('pack').value.trim();
+    if(!pack)return showToast('摘要为空，请先填写');
+    if(act==='copy-ai'){
+      if(await copyText(pack))showToast('已复制，尚未发送');
+    } else downloadFile('人生刻度-自测摘要.md',pack,'text/markdown;charset=utf-8');
     return;
   }
   if (act === 'confirm-ls28') {
@@ -1186,6 +1381,7 @@ document.addEventListener('click', async (e) => {
         m.note===parsed.note && JSON.stringify(m.answers)===JSON.stringify(parsed.answers))) return showToast('这份反馈已导入');
       state.stage3.mirrors.unshift({
         id: `mr_${Date.now()}`,
+        mirrorVersion: parsed.mirrorVersion,
         fromName: parsed.fromName,
         relTag: parsed.relTag,
         note: parsed.note,
@@ -1195,7 +1391,7 @@ document.addEventListener('click', async (e) => {
       nav.entered = true;
       nav.modal = null;
       nav.tab = 'mirror';
-      showToast(`已导入 ${parsed.fromName} 的评价，解锁「双向印证」`);
+      showToast(`已导入 ${parsed.fromName} 的回答，有观察 ${parsed.answeredCount} 题`);
       render();
     } catch (err) {
       showToast(err instanceof SyntaxError || err instanceof DOMException ? '回传码格式不对，请完整复制' : err.message);
@@ -1221,7 +1417,7 @@ document.addEventListener('click', async (e) => {
         evaluateAll(restored);
         if(!confirm('将用这份备份替换本机全部进度，继续吗？'))return;
         state=restored;cannotRead=false;nav.index=state.draft?.index??0;
-        saveState();openView(state.draft?'story':null);
+        saveState();openView(initialNav().view);
       }catch{showToast('存档格式不对，原进度未改变');}
     };
     inp.click();

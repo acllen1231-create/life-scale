@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
+import { TOPICS, discoveries } from '../src/engine/exploration.js';
 import { STAGE1_ITEMS, buildGoNoGoTrials } from '../src/data/stage1.js';
 import { BF40_ITEMS, RIASEC24_ITEMS, VALUE_PAIR_ITEMS, VR18_ITEMS } from '../src/data/stage2.js';
 import { MIRROR28_ITEMS, decodeMirrorReply, encodeMirrorReply } from '../src/data/stage3.js';
@@ -41,7 +42,7 @@ test('Universal engine dynamically classifies distinct user personas without per
   }
   const evSteward = evaluateAll({ bf40Answers: stewardBf, riasecAnswers: stewardRi, vrAnswers: stewardVr });
   assert.equal(evSteward.primaryArchetype.code, 'STEWARD');
-  assert.ok(evSteward.poisons.some((p) => p.title.includes('高风险') || p.title.includes('混乱团队')));
+  assert.deepEqual(evSteward.poisons,[]);
 
   // 画像 B：深度系统架构型（高研究 I、高智性好奇 O_INT、高创造心流 FLW）
   const archBf = {};
@@ -61,7 +62,11 @@ test('Universal engine dynamically classifies distinct user personas without per
   }
   const evArch = evaluateAll({ bf40Answers: archBf, riasecAnswers: archRi, vrAnswers: archVr });
   assert.equal(evArch.primaryArchetype.code, 'ARCHITECT');
-  assert.ok(evArch.poisons.some((p) => p.title.includes('应酬')));
+  assert.deepEqual(evArch.poisons,[]);
+  assert.deepEqual(evArch.guards,[]);
+  const flipped={...archBf};
+  for(const q of BF40_ITEMS.filter(q=>q.sub==='O_INT')) flipped[q.id]=6-flipped[q.id];
+  assert.equal(evaluateAll({bf40Answers:flipped,riasecAnswers:archRi,vrAnswers:archVr}).primaryArchetype,null);
 });
 
 test('Gamified 13-quest precision 0% -> 100%, 10 achievements, theater scoring, and LS28 round-trip', () => {
@@ -205,4 +210,120 @@ test('LS28 requires 28 whole ratings. Private notes, names and rehearsal lines s
   state.stories[1]={picks:[0,2,1],line:'私人练习',check:2};
   assert.equal(evaluateAll(state).stage3.mirrors[0].rows.every(r=>r.selfPct===null),true);
   assert.equal(buildAiCoachPack(state),buildAiCoachPack({}));
+});
+
+test('Neutral interest and traits never imply a nickname in any consistent order of values',()=>{
+  const state=createEmptyState();
+  state.bf40Answers=fill(BF40_ITEMS,3);
+  state.riasecAnswers=fill(RIASEC24_ITEMS,3);
+  let count=0;
+  function compare(order,rest){
+    if(rest.length) return rest.forEach(v=>compare([...order,v],rest.filter(other=>other!==v)));
+    for(const q of VR18_ITEMS){
+      state.vrAnswers[q.id]=q.pair?[...q.pair].sort((a,b)=>order.indexOf(a)-order.indexOf(b))[0]:'B';
+    }
+    const ev=evaluateAll(state);
+    assert.ok(ev.valuesRisk.complete);
+    assert.equal(ev.primaryArchetype,null);
+    count++;
+  }
+  compare([],VALUE_CODES);
+  assert.equal(count,720);
+  for(const n of [1,2,4,5]){
+    state.riasecAnswers=fill(RIASEC24_ITEMS,n);
+    assert.equal(evaluateAll(state).primaryArchetype,null);
+  }
+});
+
+test('Show both sides of an apparent contrast after the matching question groups are complete',()=>{
+  const s=createEmptyState();
+  s.stage1Answers={...fill(STAGE1_ITEMS,3),s1_3:2,s1_7:5,s1_11:2};
+  const cards=()=>discoveries(s,evaluateAll(s));
+  s.bf40Answers=fill(BF40_ITEMS.filter(q=>q.domain==='E'),3);
+  Object.assign(s.bf40Answers,{bf_2:5,bf_12:5,bf_22:1,bf_32:4});
+  assert.match(cards()[0].text,/94.*17/);
+  assert.equal(cards()[0].keys.length,7);
+  delete s.bf40Answers.bf_37;
+  assert.ok(cards().every(c=>!c.text.includes('94')));
+  Object.assign(s.bf40Answers,fill(BF40_ITEMS.filter(q=>q.domain==='C'),3),{bf_25:4,bf_35:4});
+  assert.deepEqual(cards()[0].keys,['bf_25','bf_35']);
+  const before=evaluateAll(s);
+  s.topic='social';
+  assert.equal(cards()[0].topic,'social');
+  assert.deepEqual(evaluateAll(s),before);
+});
+
+test('Invalid timed challenge counts as participation without an empty AI export',()=>{
+  const s=createEmptyState();
+  s.gonogo={trials:buildGoNoGoTrials(1).map(t=>({...t,responded:false,rtMs:0}))};
+  assert.equal(evaluateAll(s).completedQuests,1);
+  assert.equal(buildAiCoachPack(s),'');
+  assert.deepEqual(discoveries(s,evaluateAll(s))[0].keys,['labs']);
+});
+
+test('LS28 v2 distinguishes unknown from neutral. Legacy 3 stays a real answer',()=>{
+  const code=(v,a)=>'LS28:'+Buffer.from(JSON.stringify({v,a})).toString('base64');
+  const a=Array(28).fill(3);
+  const old=decodeMirrorReply(code(1,a));
+  const unknown=decodeMirrorReply(encodeMirrorReply('','',fill(MIRROR28_ITEMS,null)));
+  assert.equal(unknown.answeredCount,0);
+  a[0]=null;
+  const mixed=decodeMirrorReply(code(2,a));
+  for(const v of [1,3])assert.throws(()=>decodeMirrorReply(code(v,a)));
+  for(const n of [0,6,1.2,'4'])assert.throws(()=>decodeMirrorReply(code(2,[n,...a.slice(1)])));
+  assert.throws(()=>decodeMirrorReply(code(2,a.slice(1))));
+  const s=createEmptyState();
+  s.stage3.mirrors=[old,unknown,mixed];
+  const [legacy,blank,partial]=evaluateAll(restoreState(s)).stage3.mirrors;
+  assert.ok(legacy.rows.every(r=>r.observed===4 && r.otherPct===50));
+  assert.ok(blank.rows.every(r=>r.observed===0 && r.otherPct===null && r.delta===null));
+  assert.equal(partial.observed,27);
+  assert.equal(partial.rows.filter(r=>r.otherPct===null && r.observed===3).length,1);
+  mixed.mirrorVersion=1;
+  assert.throws(()=>restoreState(s));
+});
+
+test('All practice routes, dated reviews, personal explanations and preferences are local and restorable',()=>{
+  const s=restoreState({version:2,stage1Answers:fill(STAGE1_ITEMS,4),vrAnswers:{vr_16:'A'}});
+  assert.equal(s.version,3);
+  const pack=buildAiCoachPack(s);
+  assert.ok(pack);
+  s.hideName=true;
+  s.recent='riasec';
+  s.reasons.vr_16='私人选择';
+  s.stories[0]={picks:[0,1,2],reason:'个人理由',line:'练习',check:null};
+  assert.equal(new Set(TOPICS.map(t=>t.id)).size,6);
+  const date='2026-12-18T00:00:00Z';
+  for(const t of TOPICS){
+    assert.equal(t.options.length,2);
+    t.options.forEach((_,i)=>assert.ok(t.replies[i] && t.plans[i] && t.plans[i].length<=200));
+    s.topic=t.id;
+    s.journal.unshift({date,topic:t.id,plan:t.plans[0],reviews:[0,2].map(result=>({date,result,note:'个人笔记'}))});
+    assert.deepEqual(restoreState(s),s);
+    assert.equal(buildAiCoachPack(s),pack);
+  }
+  assert.throws(()=>restoreState({...s,topic:'other'}));
+  assert.throws(()=>restoreState({...s,reasons:{vr_17:'未作答'}}));
+  s.journal[0].reviews[0].result=7;
+  assert.throws(()=>restoreState(s));
+});
+
+test('Every selected topic can lead a full report without changing scoring or revealing private notes',()=>{
+  const s=createEmptyState();
+  s.bf40Answers=fill(BF40_ITEMS,3);
+  s.riasecAnswers=fill(RIASEC24_ITEMS,3);
+  s.stage1Answers=fill(STAGE1_ITEMS,3);
+  s.theaterAnswers=fill(THEATER_SCENES,'A');
+  s.vrAnswers=Object.fromEntries(VR18_ITEMS.map(q=>[q.id,q.pair?.[0]??'A']));
+  const ev=evaluateAll(s);
+  const pack=buildAiCoachPack(s);
+  s.reasons.vr_17='私人理由';
+  for(const t of TOPICS){
+    s.topic=t.id;
+    const cards=discoveries(s,evaluateAll(s));
+    assert.equal(cards[0].topic,t.id);
+    assert.ok(cards.every(c=>c.keys.length));
+    assert.deepEqual(evaluateAll(s),ev);
+    assert.equal(buildAiCoachPack(s),pack);
+  }
 });

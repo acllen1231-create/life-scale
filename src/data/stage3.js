@@ -142,11 +142,12 @@ function base64ToBytes(b64) {
 
 export function encodeMirrorReply(fromName, relTag, answers = {}, note = '') {
   const arr = MIRROR28_ITEMS.map((it) => {
-    const v = Number(answers[it.id]);
-    return v >= 1 && v <= 5 ? v : 0;
+    const v = answers[it.id];
+    if (v === null || (Number.isInteger(v) && v>=1 && v<=5)) return v;
+    throw new Error('请为每一题选一个回答，也可以选“没观察过”。');
   });
   const payload = JSON.stringify({
-    v: 1,
+    v: 2,
     f: String(fromName || '好友').slice(0, 12),
     r: String(relTag || '好友').slice(0, 8),
     a: arr,
@@ -160,12 +161,16 @@ export function decodeMirrorReply(rawText = '') {
   if (!match) throw new Error('未识别到有效的 LS28 回传码');
   const cleanB64 = match[1].replace(/\s+/g, '');
   const data = JSON.parse(new TextDecoder().decode(base64ToBytes(cleanB64)));
-  if (data.v !== 1 || !Array.isArray(data.a) || data.a.length !== MIRROR28_ITEMS.length) {
+  if (![1,2].includes(data.v) || !Array.isArray(data.a) || data.a.length !== MIRROR28_ITEMS.length) {
     throw new Error('回传码题数不匹配');
   }
   const answers = {};
   for (let i = 0; i < MIRROR28_ITEMS.length; i++) {
     const v = data.a[i];
+    if (data.v===2 && v===null) {
+      answers[MIRROR28_ITEMS[i].id]=null;
+      continue;
+    }
     if (!Number.isInteger(v) || v<1 || v>5) throw Error('需要 28 个完整答案');
     if (v >= 1 && v <= 5) answers[MIRROR28_ITEMS[i].id] = v;
   }
@@ -174,6 +179,7 @@ export function decodeMirrorReply(rawText = '') {
     relTag: String(data.r || '好友').slice(0, 8),
     note: String(data.n || '').trim().slice(0, 120),
     answers,
-    answeredCount: Object.keys(answers).length,
+    mirrorVersion: data.v,
+    answeredCount: data.a.filter(v=>v!==null).length,
   };
 }

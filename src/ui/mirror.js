@@ -31,21 +31,23 @@ function mirrorBody() {
   if (m.view === 'intro') return `${picture(3)}<div class="paper">
     <b class="eyebrow">好友帮测（28 题，约 4 分钟）</b>
     ${heading('在你眼里，','TA 是怎样的人？')}
-    <p>回想你们平时相处的样子，选最像 TA 的那一项。</p>
+    <p>只答你亲眼见过的事。回传后，朋友可以看到每一道回答和留言。</p>
     ${button('start','开始帮测',true)}
     <p class="meta">无需登录。完成后由你决定是否发送，关闭页面后不保留进度。</p></div>`;
   if (m.view === 'quiz') {
     const q = MIRROR28_ITEMS[m.idx];
+    const value=m.answers[q.id];
     return `<div class="row-between"><b>你观察到的 TA</b><b>${m.idx+1} / 28</b></div>
       <progress max="28" value="${Object.keys(m.answers).length}"></progress>
       ${picture([3,4,1,5,2,0,3][m.idx%7],'strip')}
       <h1 class="q-stem">${q.text}</h1>
-      ${choices(['非常不符合','比较不符合','一般 / 说不准','比较符合','非常符合'],'answer',(m.answers[q.id]||0)-1,'12345')}
+      ${choices(['非常不符合','比较不符合','一般','比较符合','非常符合','没观察过'],'answer',value===null?5:(value||0)-1,'12345–')}
       <div class="row-between"><button class="link-btn" id="prev" ${m.idx?'':'disabled'}>上一题</button>
-      <button class="link-btn" id="next" ${m.answers[q.id]?'':'disabled'}>下一步</button></div>`;
+      <button class="link-btn" id="next" ${value!==undefined?'':'disabled'}>下一步</button></div>`;
   }
   if (m.view === 'note') return `${picture(5,'short')}<div class="paper">
     ${heading('还有一句话，','想说给 TA 吗？')}
+    <p>有观察的题目 ${Object.values(m.answers).filter(v=>v!==null).length} / 28。没观察过的题不计分。</p>
     <label>称呼（选填）<input id="name" class="input-field" maxlength="12" value="${escapeText(m.fields[0])}"></label>
     <label>关系（选填）<input class="input-field" maxlength="8" id="relation" value="${escapeText(m.fields[1])}"></label>
     <label>想起的一件小事（选填）<textarea class="input-field" rows="3" maxlength="120" id="note">${escapeText(m.fields[2])}</textarea></label>
@@ -76,7 +78,7 @@ root.addEventListener('click',async e=>{
   if(b.dataset.action==='go-home') { m.view=story?'guess':'intro'; }
   else if(b.dataset.guess!=null) { m.pick=+b.dataset.guess; m.view='reply'; }
   else if(b.dataset.answer!=null){
-    m.answers[MIRROR28_ITEMS[m.idx].id]=+b.dataset.answer+1;
+    m.answers[MIRROR28_ITEMS[m.idx].id]=b.dataset.answer==='5'?null:+b.dataset.answer+1;
     drawMirror(); advance=setTimeout(nextMirror,210); return;
   } else if(b.id==='copy'){
     if(await copyText(m.reply)) b.textContent='已复制，回到聊天发送';

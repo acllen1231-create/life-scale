@@ -254,38 +254,6 @@ summary::marker { color: var(--blue); }
 }
 
 /* 报告实用建议卡片 */
-.insight-card {
-  background: var(--surface);
-  border: 1px solid #dfe5ee;
-  border-radius: 16px;
-  padding: 18px;
-  margin-bottom: 14px;
-}
-.poison-box {
-  background: var(--red-soft);
-  border-radius: 12px;
-  padding: 13px 14px;
-  margin-top: 10px;
-}
-.poison-box strong { display: block; font-size: 15.5px; color: var(--red); }
-.poison-box p { font-size: 14.5px; color: #7F1D1D; margin: 5px 0 0; line-height: 1.58; }
-.guard-box {
-  background: var(--bg);
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  padding: 13px 14px;
-  margin-top: 10px;
-}
-.guard-box strong { display: block; font-size: 15.5px; color: var(--ink); }
-.guard-box p { font-size: 14.5px; color: var(--sub); margin: 5px 0 0; line-height: 1.58; }
-.fit-box {
-  background: var(--blue-soft);
-  border-radius: 12px;
-  padding: 13px 14px;
-  margin-top: 10px;
-}
-.fit-box strong { display: block; font-size: 14.5px; color: var(--blue); }
-.fit-box p { font-size: 15px; color: var(--ink); margin: 5px 0 0; line-height: 1.6; }
 .ai-dark-card {
   background: var(--ink);
   color: #FFFFFF;
@@ -297,7 +265,7 @@ summary::marker { color: var(--blue); }
 .ai-dark-card p { color: #CBD5E1; font-size: 15px; }
 .ai-dark-card details { border-top-color: #2B3644; }
 .ai-dark-card summary { color: #DCE8FF; font-size: 15px; }
-.ai-dark-card textarea { background: #1A222C; color: #E2E8F0; border-color: #334155; font-size: 13.5px; }
+.ai-dark-card textarea { background: #1A222C; color: #E2E8F0; border-color: #334155; font-size: 16px; }
 
 /* Netlify 发布后才插入的浮动徽标占用底部约 70px。
    仅在徽标可能与内容重叠时为其留白，保留徽标本身的可见性与操作。 */
@@ -317,4 +285,44 @@ summary::marker { color: var(--blue); }
   body:has(iframe#nl-badge-frame) .toast {
     bottom: calc(74px + var(--host-space));
   }
+}
+
+/* 问题入口与一张一张阅读的报告 */
+.goal { margin-top: 14px; }
+.episode span { min-width: 0; padding: 6px 0; }
+.episode .art { flex-shrink: 0; }
+.episode strong { text-wrap: balance; }
+.episode + .episode { margin-top: 10px; }
+.episode[data-topic] strong { font-size: 17px; }
+.episode[data-topic] { gap: 10px; }
+.episode[data-topic] .art { width: 27%; }
+.btn + .episode { margin-top: 12px; }
+.question-card .row-between { flex-wrap: wrap; }
+.counter { font: bold 17px "DIN Alternate",sans-serif; color: var(--muted); }
+.discovery .headline { color: var(--ink); }
+.discovery blockquote { font-size: 17px; font-weight: 600; }
+.turn, .tools { display: grid; gap: 9px; grid-template-columns: repeat(2,minmax(0,1fr)); }
+.turn { margin-top: 14px; grid-template-columns: 1fr 1.65fr; }
+.tools { margin-bottom: 15px; }
+.tools button {
+  color: var(--blue);
+  border: 1px solid var(--line);
+  background: white;
+  border-radius: 12px;
+  font-weight: 700;
+  min-height: 50px;
+}
+.tools button:last-child:nth-child(odd) { grid-column: 1/-1; }
+
+select.input-field { white-space: normal; min-height: 50px; }
+#poster img { display: block; width: 100%; border: 1px solid var(--line); margin: 8px 0 12px; }
+.pick[data-answer="5"] { border-style: dashed; color: var(--sub); }
+.feature .row-between { flex-wrap: wrap; gap: 4px; }
+.feature .meta { font-size: 13px; }
+.discovery blockquote { margin-bottom: 0; }
+@media(max-width:359px) {
+  .episode[data-topic] strong { font-size: 15px; }
+  .episode[data-topic] b { padding-right: 8px; }
+  .turn .btn { padding-inline: 6px; }
+  .feature .eyebrow, .feature .meta { font-size: 12px; }
 }
